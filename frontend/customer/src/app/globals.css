@@ -1,0 +1,762 @@
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800;900&family=Dancing+Script:wght@600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;0,800;0,900;1,400;1,600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap');
+@import "tailwindcss";
+
+@theme inline {
+  --color-brand-950: var(--upahar-950);
+  --color-brand-900: var(--upahar-900);
+  --color-brand-800: var(--upahar-800);
+  --color-brand-700: var(--upahar-700);
+  --color-brand-600: var(--upahar-600);
+  --color-brand-cream: var(--upahar-cream);
+  --color-brand-surface: var(--upahar-surface);
+  --color-brand-border: var(--upahar-border);
+}
+
+@layer base {
+  :root {
+    --font-display: 'Playfair Display', 'Cinzel', Georgia, serif;
+    --font-heading: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-script: 'Dancing Script', 'Playfair Display', Georgia, cursive;
+
+    /* Session-responsive semantic palette (Defaults to Original Maroon: 12:00 PM – 10:30 PM) */
+    --upahar-950: #2B070E;
+    --upahar-900: #380A11;
+    --upahar-800: #4A0E17;
+    --upahar-700: #580D1A;
+    --upahar-600: #74171E;
+    --upahar-cream: #FAF7F2;
+    --upahar-surface: #F4EFE6;
+    --upahar-border: #EADBCE;
+    --upahar-footer: #141210;
+    --upahar-dark-stage: #141210;
+    --upahar-dark-card: #1C1917;
+    --upahar-dark-mid: #3D0A13;
+    --upahar-dark-deep: #1A0307;
+    --upahar-glow-rgb: 88, 13, 26;
+
+    /* Primary tokens mapped dynamically */
+    --color-maroon-950: var(--upahar-950);
+    --color-maroon-900: var(--upahar-900);
+    --color-maroon-800: var(--upahar-800);
+    --color-maroon-700: var(--upahar-700);
+    --color-maroon-600: var(--upahar-600);
+    --color-crimson-600: #8B1E26;
+    --color-crimson-500: #A31D24;
+
+    /* Accent: Muted Gold & Amber */
+    --color-gold-300: #F3DEAB;
+    --color-gold-400: #DFC17B;
+    --color-gold-500: #D4AF37;
+    --color-gold-600: #C5A059;
+    --color-gold-700: #A37F38;
+
+    /* Base: Warm Heritage Cream & Ivory */
+    --color-cream-base: var(--upahar-cream);
+    --color-cream-surface: var(--upahar-surface);
+    --color-cream-card: #FFFFFF;
+    --color-cream-border: var(--upahar-border);
+
+    /* Main Home Hub Semantic Surface Tokens (Light default) */
+    --hub-page-from: #FFFFFF;
+    --hub-page-via: #FAF8F4;
+    --hub-page-to: #FFFFFF;
+    --hub-hero-bg: #FFFFFF;
+    --hub-hero-border: rgba(231, 224, 211, 0.7);
+    --hub-heading: #1C1917;
+    --hub-tagline: #9A6E24;
+    --hub-muted: #57534E;
+    --hub-card-bg: #FFFFFF;
+    --hub-card-border: #E7E0D3;
+    --hub-card-sub-bg: #FAF8F4;
+    --hub-card-sub-hover: #F2EDE2;
+
+    /* Dark: Cast Iron & Charcoal */
+    --color-charcoal-950: #0C0A09;
+    --color-charcoal-900: #141210;
+    --color-charcoal-800: #1C1917;
+    --color-charcoal-700: #292524;
+    --color-charcoal-500: #57534E;
+
+    /* Subtle Banana Leaf Green */
+    --color-leaf-green: #2D5A27;
+    --color-leaf-green-light: #EBF3E8;
+
+    --background: var(--color-cream-base);
+    --foreground: var(--color-charcoal-900);
+  }
+
+  /* Main Hub Light Theme: Clean Ivory / Crisp Light Colour */
+  html[data-upahar-theme="light-hub"] {
+    color-scheme: light;
+    --upahar-950: #1C1917;
+    --upahar-900: #292524;
+    --upahar-800: #44403C;
+    --upahar-700: #580D1A;
+    --upahar-600: #8B1E26;
+    --upahar-cream: #FFFFFF;
+    --upahar-surface: #F7F4EE;
+    --upahar-border: #E7E0D3;
+    --upahar-footer: #FAF8F4;
+    --upahar-dark-stage: #F5F1E8;
+    --upahar-dark-card: #FFFFFF;
+    --upahar-dark-mid: #EDE5D7;
+    --upahar-dark-deep: #E5DCCB;
+    --upahar-glow-rgb: 197, 160, 89;
+  }
+
+  /* Main Hub Dark Theme: Luxury Charcoal & Warm Gold */
+  html[data-upahar-theme="dark-hub"] {
+    color-scheme: dark;
+    --upahar-950: #FAF7F2;
+    --upahar-900: #F3DEAB;
+    --upahar-800: #DFC17B;
+    --upahar-700: #580D1A;
+    --upahar-600: #8B1E26;
+    --upahar-cream: #0C0A09;
+    --upahar-surface: #181412;
+    --upahar-border: #332A23;
+    --upahar-footer: #090807;
+    --upahar-dark-stage: #0C0A09;
+    --upahar-dark-card: #181412;
+    --upahar-dark-mid: #2B070E;
+    --upahar-dark-deep: #090807;
+    --upahar-glow-rgb: 212, 175, 55;
+    --foreground: #FAF7F2;
+
+    --hub-page-from: #0C0A09;
+    --hub-page-via: #141210;
+    --hub-page-to: #0C0A09;
+    --hub-hero-bg: #120F0D;
+    --hub-hero-border: #2E2722;
+    --hub-heading: #FAF7F2;
+    --hub-tagline: #DFC17B;
+    --hub-muted: #C7BEB5;
+    --hub-card-bg: #181412;
+    --hub-card-border: #332A23;
+    --hub-card-sub-bg: #241D18;
+    --hub-card-sub-hover: #2F2620;
+  }
+
+  /* Upahar Tiffins Green Theme: Authentic Banana-Leaf & Ribbon Green from Upahar Logo */
+  html[data-upahar-theme="morning-green"],
+  html[data-upahar-theme="tiffins-green"] {
+    --upahar-950: #071D06;
+    --upahar-900: #092607;
+    --upahar-800: #0E2F0A;
+    --upahar-700: #153B10;
+    --upahar-600: #32491B;
+    --upahar-cream: #FAF6EC;
+    --upahar-surface: #F2ECE0;
+    --upahar-border: #DFD7C2;
+    --upahar-footer: #071D06;
+    --upahar-dark-stage: #071D06;
+    --upahar-dark-card: #0C290A;
+    --upahar-dark-mid: #153B10;
+    --upahar-dark-deep: #051404;
+    --upahar-glow-rgb: 21, 59, 16;
+  }
+
+  /* Upahar Biryanis Maroon Theme: Royal Upahar Maroon & Gold */
+  html[data-upahar-theme="original-maroon"],
+  html[data-upahar-theme="biryanis-maroon"] {
+    --upahar-950: #2B070E;
+    --upahar-900: #380A11;
+    --upahar-800: #4A0E17;
+    --upahar-700: #580D1A;
+    --upahar-600: #74171E;
+    --upahar-cream: #FAF7F2;
+    --upahar-surface: #F4EFE6;
+    --upahar-border: #EADBCE;
+    --upahar-footer: #141210;
+    --upahar-dark-stage: #141210;
+    --upahar-dark-card: #1C1917;
+    --upahar-dark-mid: #3D0A13;
+    --upahar-dark-deep: #1A0307;
+    --upahar-glow-rgb: 88, 13, 26;
+  }
+
+  /* Upahar Fast Foods Golden Yellow Theme */
+  html[data-upahar-theme="fastfood-gold"] {
+    --upahar-950: #422006;
+    --upahar-900: #713F12;
+    --upahar-800: #A16207;
+    --upahar-700: #CA8A04;
+    --upahar-600: #EAB308;
+    --upahar-cream: #FFFDF0;
+    --upahar-surface: #FEF3C7;
+    --upahar-border: #FDE047;
+    --upahar-footer: #5C3404;
+    --upahar-dark-stage: #713F12;
+    --upahar-dark-card: #854D0E;
+    --upahar-dark-mid: #A16207;
+    --upahar-dark-deep: #422006;
+    --upahar-glow-rgb: 234, 179, 8;
+  }
+
+  /* Upahar Pickles Reference Red Theme (#FF0000 Chilli Red) */
+  html[data-upahar-theme="pickles-red"] {
+    --upahar-950: #450000;
+    --upahar-900: #6E0000;
+    --upahar-800: #A80000;
+    --upahar-700: #DB0000;
+    --upahar-600: #FF0000;
+    --upahar-cream: #FFF7F7;
+    --upahar-surface: #FFE5E5;
+    --upahar-border: #FFBDBD;
+    --upahar-footer: #5C0000;
+    --upahar-dark-stage: #5C0000;
+    --upahar-dark-card: #7A0000;
+    --upahar-dark-mid: #A80000;
+    --upahar-dark-deep: #3D0000;
+    --upahar-glow-rgb: 255, 0, 0;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-body);
+    background-color: var(--color-cream-base);
+    color: var(--foreground);
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+    max-width: 100vw;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  body {
+    background-color: var(--color-cream-base);
+    color: var(--foreground);
+    min-height: 100vh;
+    overflow-x: clip;
+    max-width: 100vw;
+    width: 100%;
+    position: relative;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .font-script {
+    font-family: var(--font-script);
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
+  }
+
+  h3, h4, h5, h6, .font-heading {
+    font-family: var(--font-heading);
+    letter-spacing: -0.01em;
+  }
+}
+
+/* Luxury Glass & Surface Styling */
+.luxury-glass-nav {
+  background: color-mix(in srgb, var(--upahar-cream) 92%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(197, 160, 89, 0.25);
+  box-shadow: 0 4px 20px -2px rgba(var(--upahar-glow-rgb), 0.08);
+}
+
+.luxury-glass-dark {
+  background: rgba(20, 18, 16, 0.88);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(212, 175, 55, 0.2);
+}
+
+/* Tactile Brand Buttons (Session Theme-Aware) */
+.btn-maroon-gold {
+  background: linear-gradient(135deg, var(--upahar-700) 0%, var(--upahar-900) 100%);
+  color: #FDFBF7;
+  border: 1px solid rgba(212, 175, 55, 0.45);
+  box-shadow: 0 8px 24px -4px rgba(var(--upahar-glow-rgb), 0.35), 0 2px 6px 0 rgba(197, 160, 89, 0.15);
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-maroon-gold:hover {
+  background: linear-gradient(135deg, var(--upahar-600) 0%, var(--upahar-800) 100%);
+  border-color: rgba(212, 175, 55, 0.8);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px -4px rgba(var(--upahar-glow-rgb), 0.45), 0 4px 12px 0 rgba(197, 160, 89, 0.3);
+}
+
+.btn-maroon-gold:active {
+  transform: translateY(1px) scale(0.98);
+}
+
+.btn-emerald-gold {
+  background: linear-gradient(135deg, #153B10 0%, #092607 100%);
+  color: #FAF6EC;
+  border: 1px solid rgba(212, 175, 55, 0.5);
+  box-shadow: 0 8px 24px -4px rgba(9, 38, 7, 0.35), 0 2px 6px 0 rgba(197, 160, 89, 0.15);
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-emerald-gold:hover {
+  background: linear-gradient(135deg, #32491B 0%, #153B10 100%);
+  border-color: rgba(212, 175, 55, 0.85);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px -4px rgba(9, 38, 7, 0.45), 0 4px 12px 0 rgba(197, 160, 89, 0.3);
+}
+
+.btn-emerald-gold:active {
+  transform: translateY(1px) scale(0.98);
+}
+
+.btn-gold-outline {
+  background: transparent;
+  color: var(--upahar-900);
+  border: 1.5px solid #C5A059;
+  transition: all 0.25s ease;
+}
+
+.btn-gold-outline:hover {
+  background: var(--upahar-surface);
+  border-color: var(--upahar-700);
+  color: var(--upahar-700);
+  transform: translateY(-1px);
+}
+
+html[data-upahar-theme="dark-hub"] .btn-gold-outline:hover {
+  border-color: #DFC17B;
+  color: #FAF7F2;
+}
+
+.btn-gold {
+  background: linear-gradient(135deg, #F3DEAB 0%, #D4AF37 100%);
+  color: #1C1917;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  transition: all 0.25s ease;
+}
+
+.btn-gold:hover {
+  background: linear-gradient(135deg, #FFF3C4 0%, #DFC17B 100%);
+  transform: translateY(-1px);
+}
+
+/* Editorial Brand Text Gradients */
+.text-gradient-gold {
+  background: linear-gradient(135deg, #DFC17B 0%, #D4AF37 50%, #A37F38 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.text-gradient-maroon {
+  background: linear-gradient(135deg, var(--upahar-600) 0%, var(--upahar-800) 60%, var(--upahar-950) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Card Elevations with Warm Maroon & Gold undertones */
+.brand-card {
+  background: #FFFFFF;
+  border: 1px solid rgba(197, 160, 89, 0.18);
+  border-radius: 1.25rem;
+  transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.brand-card:hover {
+  border-color: rgba(197, 160, 89, 0.45);
+  box-shadow: 0 20px 35px -10px rgba(56, 10, 17, 0.1), 0 6px 16px -4px rgba(197, 160, 89, 0.12);
+  transform: translateY(-4px);
+}
+
+/* Subtle Film Grain Texture Overlay */
+.film-grain {
+  background-image: radial-gradient(rgba(0,0,0,0.03) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+/* Shimmer Animation for loading cards */
+@keyframes goldShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.shimmer-gold {
+  background: linear-gradient(90deg, #F4EFE6 25%, #FFFDF7 50%, #F4EFE6 75%);
+  background-size: 200% 100%;
+  animation: goldShimmer 2.2s infinite;
+}
+
+/* Pure Veg Stamp Badge */
+.stamp-veg {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #2D5A27;
+  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #FFFFFF;
+}
+
+.stamp-veg-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2D5A27;
+}
+
+/* Subtle Marquee Keyframes */
+@keyframes marqueeScroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: 200%;
+  animation: marqueeScroll 28s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Hide Scrollbar */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* ==========================================================================
+   ANIMATIONS & VISUAL EFFECTS (FOGGY STEAM, RIPPLE RINGS, FLOATING AURA)
+   ========================================================================== */
+
+/* 1. Water Ripple Pulse Rings */
+@keyframes waterRipple {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.95;
+  }
+  50% {
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+
+.animate-water-ripple {
+  animation: waterRipple 2.2s cubic-bezier(0.1, 0.2, 0.8, 1) infinite;
+}
+
+/* 2. Concentric Ring Pulses (Clearly Visible Glowing Ring Items) */
+@keyframes ringPulse {
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.6), 0 0 0 0 rgba(234, 88, 12, 0.4);
+    opacity: 1;
+  }
+  70% {
+    transform: scale(1.04);
+    box-shadow: 0 0 0 16px rgba(212, 175, 55, 0), 0 0 0 30px rgba(234, 88, 12, 0);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(212, 175, 55, 0), 0 0 0 0 rgba(234, 88, 12, 0);
+    opacity: 1;
+  }
+}
+
+.animate-ring-pulse {
+  animation: ringPulse 2.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* 3. Foggy Mist & Organic Floating Vapor Aura */
+@keyframes floatBlob {
+  0%, 100% {
+    transform: translate(0px, 0px) scale(1);
+    opacity: 0.7;
+  }
+  33% {
+    transform: translate(30px, -35px) scale(1.15);
+    opacity: 0.9;
+  }
+  66% {
+    transform: translate(-25px, 25px) scale(0.9);
+    opacity: 0.6;
+  }
+}
+
+.animate-float-blob {
+  animation: floatBlob 12s ease-in-out infinite;
+}
+
+.animate-float-blob-reverse {
+  animation: floatBlob 16s ease-in-out infinite reverse;
+}
+
+/* 4. CINEMATIC FOOD-AD FOG & STEAM ANIMATION SYSTEM */
+
+/* Rising wispy steam plumes from hot food */
+@keyframes steamRise {
+  0%   { transform: translateY(0)    scaleX(1)   scaleY(1);   opacity: 0;    }
+  12%  { opacity: 0.9; }
+  45%  { transform: translateY(-60px)  scaleX(1.6) scaleY(1.4); opacity: 0.65; }
+  100% { transform: translateY(-140px) scaleX(2.2) scaleY(1.8); opacity: 0;    }
+}
+
+/* Curling wispy vapor tendrils */
+@keyframes steamWisp {
+  0%   { transform: translateY(0) translateX(0) rotate(0deg) scaleX(1); opacity: 0; }
+  10%  { opacity: 0.8; }
+  50%  { transform: translateY(-70px) translateX(12px) rotate(15deg) scaleX(1.4); opacity: 0.5; }
+  100% { transform: translateY(-150px) translateX(-8px) rotate(-10deg) scaleX(1.8); opacity: 0; }
+}
+
+/* Horizontal drifting fog layers */
+@keyframes fogDrift {
+  0%   { transform: translateX(0%)   scaleY(1);   opacity: 0.6; }
+  50%  { transform: translateX(-15%) scaleY(1.1); opacity: 0.9; }
+  100% { transform: translateX(0%)   scaleY(1);   opacity: 0.6; }
+}
+
+@keyframes fogDriftReverse {
+  0%   { transform: translateX(0%)  scaleY(1.1); opacity: 0.5; }
+  50%  { transform: translateX(12%) scaleY(1);   opacity: 0.85; }
+  100% { transform: translateX(0%)  scaleY(1.1); opacity: 0.5; }
+}
+
+/* Pulsing atmospheric heat-shimmer glow */
+@keyframes heatShimmer {
+  0%, 100% { transform: scaleX(1)   scaleY(1);   opacity: 0.4; }
+  50%       { transform: scaleX(1.1) scaleY(1.05); opacity: 0.7; }
+}
+
+/* Golden aura pulse */
+@keyframes goldenAuraPulse {
+  0%, 100% { opacity: 0.3; transform: scale(1); }
+  50%       { opacity: 0.6; transform: scale(1.05); }
+}
+
+.animate-steam-1 { animation: steamRise 3s ease-in-out infinite; }
+.animate-steam-2 { animation: steamRise 3.8s ease-in-out infinite 0.9s; }
+.animate-steam-3 { animation: steamRise 3.4s ease-in-out infinite 1.8s; }
+.animate-steam-wisp-1 { animation: steamWisp 4s ease-in-out infinite 0.3s; }
+.animate-steam-wisp-2 { animation: steamWisp 5s ease-in-out infinite 1.5s; }
+.animate-fog-drift   { animation: fogDrift 8s ease-in-out infinite; }
+.animate-fog-drift-2 { animation: fogDriftReverse 11s ease-in-out infinite 2s; }
+.animate-fog-drift-3 { animation: fogDrift 14s ease-in-out infinite 5s; }
+.animate-heat-shimmer { animation: heatShimmer 3s ease-in-out infinite; }
+.animate-golden-aura  { animation: goldenAuraPulse 4s ease-in-out infinite; }
+
+/* 5. Fog layer presets */
+.fog-layer-base {
+  background: radial-gradient(ellipse 120% 60% at 50% 100%,
+    rgba(255, 248, 230, 0.55) 0%,
+    rgba(255, 240, 200, 0.3) 35%,
+    transparent 70%);
+  filter: blur(18px);
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+.fog-layer-mid {
+  background: radial-gradient(ellipse 150% 50% at 50% 100%,
+    rgba(255, 255, 255, 0.45) 0%,
+    rgba(220, 200, 160, 0.2) 40%,
+    transparent 70%);
+  filter: blur(28px);
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+.fog-layer-top {
+  background: radial-gradient(ellipse 200% 40% at 50% 80%,
+    rgba(255, 255, 255, 0.25) 0%,
+    transparent 60%);
+  filter: blur(40px);
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+.steam-wisp {
+  background: radial-gradient(ellipse 40% 100% at 50% 100%,
+    rgba(255, 255, 255, 0.75) 0%,
+    rgba(255, 248, 235, 0.4) 40%,
+    transparent 75%);
+  filter: blur(8px);
+  mix-blend-mode: screen;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.steam-wisp-wide {
+  background: radial-gradient(ellipse 70% 100% at 50% 100%,
+    rgba(255, 250, 240, 0.65) 0%,
+    rgba(255, 245, 220, 0.3) 45%,
+    transparent 75%);
+  filter: blur(16px);
+  mix-blend-mode: screen;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.golden-heat-aura {
+  background: radial-gradient(ellipse 80% 50% at 50% 100%,
+    rgba(212, 175, 55, 0.4) 0%,
+    rgba(255, 165, 0, 0.15) 40%,
+    transparent 70%);
+  filter: blur(22px);
+  pointer-events: none;
+}
+
+.foggy-nature-overlay {
+  background: radial-gradient(circle at 50% 50%,
+    rgba(255, 245, 230, 0.25) 0%,
+    rgba(212, 175, 55, 0.15) 35%,
+    rgba(88, 13, 26, 0.08) 65%,
+    transparent 100%);
+  filter: blur(20px);
+  pointer-events: none;
+}
+
+.foggy-steam-cloud {
+  background: radial-gradient(ellipse at center,
+    rgba(255, 255, 255, 0.6) 0%,
+    rgba(255, 248, 238, 0.35) 40%,
+    transparent 70%);
+  filter: blur(14px);
+  pointer-events: none;
+}
+
+.ring-glow-gold   { box-shadow: 0 0 25px 2px rgba(212,175,55,0.45), inset 0 0 15px rgba(212,175,55,0.2); }
+.ring-glow-maroon { box-shadow: 0 0 30px 4px rgba(var(--upahar-glow-rgb),0.5), inset 0 0 20px rgba(var(--upahar-glow-rgb),0.25); }
+
+/* Realistic Hero Dish Rising Fog & Steam Plumes */
+.hero-steam-plume {
+  background: radial-gradient(
+    ellipse 55% 85% at 50% 65%,
+    rgba(255, 252, 245, 0.85) 0%,
+    rgba(255, 246, 228, 0.45) 45%,
+    transparent 76%
+  );
+  filter: blur(12px);
+  pointer-events: none;
+}
+
+.hero-fog-veil {
+  background: radial-gradient(
+    ellipse 80% 55% at 50% 50%,
+    rgba(255, 250, 240, 0.65) 0%,
+    rgba(255, 244, 220, 0.25) 45%,
+    transparent 78%
+  );
+  filter: blur(18px);
+  pointer-events: none;
+}
+
+/* Seamless Delivery Rider Scooter Loop (Pinterest / Behance Match) */
+@keyframes upaharSkylinePan {
+  0% { transform: translateX(0px); }
+  100% { transform: translateX(-800px); }
+}
+
+@keyframes upaharWheelSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes upaharScooterRide {
+  0% { transform: translateX(48px); opacity: 0; }
+  8% { transform: translateX(84px); opacity: 1; }
+  78% { transform: translateX(618px); opacity: 1; }
+  84%, 100% { transform: translateX(638px); opacity: 0; }
+}
+
+@keyframes upaharParcelHandoff {
+  0%, 79% { transform: translateY(0px); opacity: 0; }
+  83% { transform: translateY(-4px); opacity: 1; }
+  91% { transform: translateY(-10px); opacity: 1; }
+  98%, 100% { transform: translateY(-14px); opacity: 0; }
+}
+
+@keyframes upaharPinArrival {
+  0%, 75%, 94%, 100% { transform: scale(1); opacity: 0; }
+  83% { transform: scale(2.1); opacity: 0.35; }
+}
+
+.animate-skyline-pan {
+  animation: upaharSkylinePan 20s linear infinite;
+}
+
+.animate-wheel-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: upaharWheelSpin 0.6s linear infinite;
+}
+
+.animate-scooter-ride {
+  animation: upaharScooterRide 6.5s linear infinite;
+}
+
+.animate-parcel-handoff {
+  animation: upaharParcelHandoff 6.5s linear infinite;
+}
+
+.animate-pin-arrival {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: upaharPinArrival 6.5s ease-in-out infinite;
+}
+
+/* Accessibility: Reduced Motion Override */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .animate-marquee, .animate-water-ripple, .animate-ring-pulse,
+  .animate-float-blob, .animate-float-blob-reverse,
+  .animate-steam-1, .animate-steam-2, .animate-steam-3,
+  .animate-steam-wisp-1, .animate-steam-wisp-2,
+  .animate-fog-drift, .animate-fog-drift-2, .animate-fog-drift-3,
+  .animate-heat-shimmer, .animate-golden-aura,
+  .animate-skyline-pan, .animate-wheel-spin,
+  .animate-scooter-ride, .animate-parcel-handoff,
+  .animate-pin-arrival {
+    animation: none !important;
+  }
+}
+
+/* Print optimization for tabletop standees */
+@media print {
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  header, footer, nav, aside, .custom-cursor, #floating-whatsapp-btn {
+    display: none !important;
+  }
+  .print\:hidden {
+    display: none !important;
+  }
+  #printable-standee {
+    box-shadow: none !important;
+    border: 2px solid #580D1A !important;
+    margin: 10mm auto !important;
+    page-break-inside: avoid !important;
+  }
+}

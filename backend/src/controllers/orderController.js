@@ -1,0 +1,778 @@
+const crypto = require("crypto");
+const { prisma } = require("../config/db");
+const { broadcastRealtimeEvent } = require("../sockets");
+const { getAdminSession, getAuthenticatedCustomer, getDeliverySession } = require("../middleware/auth");
+const { getDeliveryFee, calculateDistanceKm, UPAHAR_COORDINATES } = require("../services/deliveryZones");
+const { calculateCouponDiscount } = require("../services/coupons");
+const { evaluateDivisionStatus, getDivisionForCategory } = require("../services/storeHours");
+const { getSubsitesAndSettings } = require("../services/subsiteData");
+const { sendOrderConfirmationEmail } = require("../services/mailer");
+const { rateLimit, getClientIp } = require("../middleware/rateLimit");
+
+async function getOrders(req, res) {
+  try {
+    const { status, phone, customerId, orderNumbers, stats, limit: limitParam } = req.query;
+    const includeStats = stats === "true";
+    const limit = Math.min(100, Math.max(1, parseInt(String(limitParam || "50"), 10)));
+
+    const adminSession = await getAdminSession(req);
+    if (includeStats && !adminSession) {
+      return res.status(401).json({ error: "Unauthorized: Admin session required to view financial statistics" });
+    }
+
+    const where = {};
+    if (status && status !== "ALL") {
+      where.status = String(status);
+    }
+
+    const customerFilters = [];
+    if (phone) customerFilters.push({ customerPhone: String(phone).replace(/\D/g, "") });
+    if (customerId) customerFilters.push({ customerId: String(customerId) });
+    if (orderNumbers) {
+      const nums = String(orderNumbers)
+        .split(",")
+        .map((n) => n.trim())
+        .filter(Boolean);
+      if (nums.length > 0) {
+        customerFilters.push({ orderNumber: { in: nums } });
+      }
+    }
+
+    const deliverySession = await getDeliverySession(req);
+    const isStaff = Boolean(adminSession || deliverySession);
+
+    if (customerFilters.length === 0 && !isStaff) {
+      const authCustomer = await getAuthenticatedCustomer(req);
+      if (authCustomer) {
+        where.OR = [
+          { customerId: authCustomer.id },
+          ...(authCustomer.phone ? [{ customerPhone: authCustomer.phone }] : []),
+        ];
+      } else {
+        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+        return res.json({ orders: [] });
+      }
+    } else if (customerFilters.length === 1) {
+      Object.assign(where, customerFilters[0]);
+    } else if (customerFilters.length > 1) {
+      where.OR = customerFilters;
+    }
+
+    const orders = await prisma.order.findMany({
+      where,
+      include: {
+        items: true,
+        deliveryAgent: {
+          select: { id: true, name: true, phone: true, vehicleNumber: true },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+    });
+
+    if (!includeStats) {
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+      return res.json({ orders });
+    }
+
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+
+    const [allDelivered, todayDelivered, codDelivered, upiDelivered, ratingAgg, totalOrdersCount] =
+      await Promise.all([
+        prisma.order.aggregate({
+          where: { status: "DELIVERED" },
+          _sum: { totalAmount: true },
+          _count: { id: true },
+        }),
+        prisma.order.aggregate({
+          where: { status: "DELIVERED", createdAt: { gte: startOfToday } },
+          _sum: { totalAmount: true },
+          _count: { id: true },
+        }),
+        prisma.order.aggregate({
+          where: { status: "DELIVERED", paymentMethod: "COD" },
+          _sum: { totalAmount: true },
+        }),
+        prisma.order.aggregate({
+          where: { status: "DELIVERED", paymentMethod: { in: ["UPI", "QR_ON_DELIVERY"] } },
+          _sum: { totalAmount: true },
+        }),
+        prisma.order.aggregate({
+          where: { rating: { not: null } },
+          _avg: { rating: true },
+          _count: { rating: true },
+        }),
+        prisma.order.count(),
+      ]);
+
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+    return res.json({
+      orders,
+      stats: {
+        totalRevenue: allDelivered._sum.totalAmount || 0,
+        todayRevenue: todayDelivered._sum.totalAmount || 0,
+        totalDeliveredCount: allDelivered._count.id || 0,
+        todayDeliveredCount: todayDelivered._count.id || 0,
+        codRevenue: codDelivered._sum.totalAmount || 0,
+        upiRevenue: upiDelivered._sum.totalAmount || 0,
+        avgRating: ratingAgg._avg.rating ? Number(ratingAgg._avg.rating.toFixed(1)) : null,
+        ratingCount: ratingAgg._count.rating || 0,
+        totalOrdersCount,
+      },
+    });
+  } catch (error) {
+    console.error("Error fetching orders:", error);
+    return res.status(500).json({ error: "Failed to fetch orders" });
+  }
+}
+
+async function createOrder(req, res) {
+  try {
+    const clientIp = getClientIp(req);
+    const rl = rateLimit(clientIp, {
+      intervalMs: 5 * 60 * 1000,
+      maxRequests: 15,
+      prefix: "create_order",
+    });
+
+    if (!rl.success) {
+      res.setHeader("Retry-After", String(rl.resetSeconds));
+      return res.status(429).json({
+        error: `Too many order requests. Please wait ${rl.resetSeconds} seconds.`,
+      });
+    }
+
+    const settings = await prisma.restaurantSetting.findUnique({ where: { id: "default" } });
+    if (settings?.isEmergencyWebsiteStopped) {
+      return res.status(403).json({
+        error:
+          settings.emergencyStopMessage ||
+          "Emergency Stop: Online food orders are temporarily suspended by the restaurant administration.",
+      });
+    }
+
+    if (settings && settings.isOnlineOrderingEnabled === false) {
+      return res.status(403).json({
+        error: "Online food ordering is currently paused by the restaurant. Please try again later or call +91 9885455342.",
+      });
+    }
+
+    const body = req.body || {};
+    const {
+      customerId,
+      customerName,
+      customerPhone,
+      orderType = "DELIVERY",
+      tableNumber,
+      deliveryAddress,
+      landmark,
+      locality,
+      lat,
+      lng,
+      distanceKm: reportedDistance,
+      specialInstructions,
+      paymentMethod = "COD",
+      couponCode,
+      upiTransactionId,
+      simulatorBypassHours: requestedBypass = false,
+      items,
+    } = body;
+
+    const adminUser = await getAdminSession(req);
+    const simulatorBypassHours = Boolean(requestedBypass && adminUser);
+
+    const { storeStatus, subsiteMap } = await getSubsitesAndSettings();
+    if (settings?.isEmergencyClosed && !simulatorBypassHours) {
+      return res.status(403).json({
+        error: `Kitchen is currently closed (${storeStatus.statusText}). ${storeStatus.subText}`,
+      });
+    }
+
+    if (!customerName || !customerPhone) {
+      return res.status(400).json({ error: "Customer name and phone number are required" });
+    }
+
+    const cleanPhone = String(customerPhone).replace(/\D/g, "");
+    if (cleanPhone.length < 10) {
+      return res.status(400).json({ error: "Please enter a valid 10-digit mobile number" });
+    }
+
+    if (!items || !Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: "Your order bag is empty" });
+    }
+
+    const foodIds = items.map((it) => it.foodItemId || it.id).filter(Boolean);
+    const dbItems =
+      foodIds.length > 0
+        ? await prisma.foodItem.findMany({
+            where: { id: { in: foodIds } },
+            include: { category: { select: { slug: true, name: true, division: true } } },
+          })
+        : [];
+    const dbItemMap = new Map(dbItems.map((d) => [d.id, d]));
+
+    const soldOutItem = dbItems.find((d) => !d.isAvailable);
+    if (soldOutItem) {
+      return res.status(400).json({
+        error: `"${soldOutItem.name}" is currently Not Available. Please remove it from your bag.`,
+      });
+    }
+
+    const enforceHours = settings?.enforceStoreHours !== false && !simulatorBypassHours;
+    if (enforceHours) {
+      for (const it of items) {
+        const dbMatch = dbItemMap.get(it.foodItemId || it.id);
+        let divKey;
+        if (dbMatch?.category) {
+          divKey = getDivisionForCategory(dbMatch.category);
+        } else {
+          const itemName = String(it.name || "").toLowerCase();
+          if (itemName.includes("pickle") || itemName.includes("avakaya") || itemName.includes("gongura") || itemName.includes("magaya")) {
+            divKey = "pickles";
+          } else if (itemName.includes("biryani")) {
+            divKey = "biryanis";
+          } else if (
+            itemName.includes("noodle") ||
+            itemName.includes("rice") ||
+            itemName.includes("manchurian") ||
+            itemName.includes("chilli") ||
+            itemName.includes("mughlai") ||
+            itemName.includes("parotta") ||
+            itemName.includes("chapati") ||
+            itemName.includes("roti")
+          ) {
+            divKey = "fast-food";
+          } else {
+            divKey = "tiffins";
+          }
+        }
+
+        const divEval = evaluateDivisionStatus(divKey, {
+          isEmergencyClosed: Boolean(settings?.isEmergencyClosed),
+          enforceStoreHours: true,
+          dbConfig: subsiteMap[divKey],
+        });
+
+        if (!divEval.isOpen) {
+          return res.status(403).json({
+            error: divEval.lockBanner || `"${it.name}" is only available during ${divEval.timingText}.`,
+          });
+        }
+      }
+    }
+
+    const normalizedItems = items.map((it) => {
+      const dbMatch = dbItemMap.get(it.foodItemId || it.id);
+      const quantity = Math.max(1, Math.floor(Number(it.quantity) || 1));
+      const unitPrice = dbMatch ? Number(dbMatch.price) : Number(it.price);
+      return {
+        foodItemId: dbMatch?.id || it.foodItemId || it.id || null,
+        name: dbMatch ? dbMatch.name : String(it.name || "Upahar Dish"),
+        price: unitPrice,
+        quantity,
+        portionSize: dbMatch?.portionSize ?? it.portionSize ?? null,
+      };
+    });
+
+    const subtotal = normalizedItems.reduce((sum, it) => sum + it.price * it.quantity, 0);
+    const minDeliveryOrderAmount = settings?.minDeliveryOrderAmount ?? 60;
+    if (orderType === "DELIVERY" && subtotal < minDeliveryOrderAmount) {
+      return res.status(400).json({
+        error: `Minimum order for doorstep delivery is ₹${minDeliveryOrderAmount}. Please add ₹${Math.ceil(
+          minDeliveryOrderAmount - subtotal
+        )} more or select Self-Pickup.`,
+      });
+    }
+
+    const maxRadiusKm = settings?.deliveryRadiusKm ?? 7.0;
+    let calculatedDistance = reportedDistance ? Number(reportedDistance) : 0;
+    let deliveryFee = 0;
+
+    if (orderType === "DELIVERY") {
+      if (lat && lng) {
+        calculatedDistance = calculateDistanceKm(
+          UPAHAR_COORDINATES.lat,
+          UPAHAR_COORDINATES.lng,
+          Number(lat),
+          Number(lng)
+        );
+      }
+
+      if (calculatedDistance > maxRadiusKm) {
+        return res.status(400).json({
+          error: `Sorry, this location is ${calculatedDistance}km away. We currently deliver only within ${maxRadiusKm}km of Tagarapuvalasa / Sangivalasa.`,
+        });
+      }
+
+      const feeCalc = getDeliveryFee(calculatedDistance, subtotal, {
+        maxRadiusKm,
+        baseFee: settings?.deliveryBaseFee,
+        freeAbove: settings?.minOrderFreeDelivery,
+      });
+      deliveryFee = feeCalc.fee;
+    }
+
+    let appliedCouponCode = null;
+    let discountAmount = 0;
+
+    if (couponCode && String(couponCode).trim()) {
+      const normalizedCode = String(couponCode).trim().toUpperCase();
+      const coupon = await prisma.coupon.findUnique({ where: { code: normalizedCode } });
+      if (!coupon || !coupon.isActive) {
+        return res.status(400).json({ error: `Promo code "${normalizedCode}" is invalid or inactive.` });
+      }
+      const check = calculateCouponDiscount(coupon, subtotal);
+      if (!check.valid) {
+        return res.status(400).json({ error: check.reason });
+      }
+      appliedCouponCode = coupon.code;
+      discountAmount = check.discountAmount;
+      await prisma.coupon.update({
+        where: { id: coupon.id },
+        data: { usageCount: { increment: 1 } },
+      });
+    }
+
+    const packagingFee = orderType === "DINE_IN" ? 0 : settings?.packagingFee ?? 10;
+    const totalAmount = Math.max(0, subtotal + packagingFee + deliveryFee - discountAmount);
+
+    let orderNumber = "";
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const candidate = `UPH-${crypto.randomInt(1000, 10000)}`;
+      const existing = await prisma.order.findUnique({
+        where: { orderNumber: candidate },
+        select: { id: true },
+      });
+      if (!existing) {
+        orderNumber = candidate;
+        break;
+      }
+    }
+    if (!orderNumber) {
+      orderNumber = `UPH-${Date.now().toString().slice(-4)}${crypto.randomInt(10, 99)}`;
+    }
+    const deliveryOtp = crypto.randomInt(1000, 10000).toString();
+
+    const cleanUtr = upiTransactionId ? String(upiTransactionId).trim() : null;
+    const normalizedPaymentMethod =
+      paymentMethod === "QR_ON_DELIVERY"
+        ? "QR_ON_DELIVERY"
+        : paymentMethod === "UPI"
+        ? "UPI"
+        : "COD";
+
+    const initialPaymentStatus = cleanUtr ? "VERIFICATION_PENDING" : "PENDING";
+
+    const authenticatedCustomer = await getAuthenticatedCustomer(req);
+    const resolvedCustomerId = authenticatedCustomer?.id || customerId || null;
+
+    const order = await prisma.order.create({
+      data: {
+        orderNumber,
+        customerId: resolvedCustomerId,
+        customerName: String(customerName).trim(),
+        customerPhone: cleanPhone,
+        orderType,
+        tableNumber: tableNumber ? String(tableNumber) : null,
+        deliveryAddress: deliveryAddress ? String(deliveryAddress).trim() : null,
+        landmark: landmark ? String(landmark).trim() : null,
+        locality: locality ? String(locality).trim() : null,
+        lat: lat ? Number(lat) : null,
+        lng: lng ? Number(lng) : null,
+        distanceKm: calculatedDistance || null,
+        deliveryFee,
+        packagingFee,
+        couponCode: appliedCouponCode,
+        discountAmount,
+        subtotal,
+        totalAmount,
+        specialInstructions: specialInstructions ? String(specialInstructions).trim() : null,
+        paymentMethod: normalizedPaymentMethod,
+        paymentStatus: initialPaymentStatus,
+        upiTransactionId: cleanUtr,
+        paymentConfirmedBy: cleanUtr ? "CUSTOMER_UTR" : null,
+        status: "PENDING",
+        deliveryOtp,
+        estimatedTime: orderType === "DELIVERY" ? "25-35 mins" : "15-20 mins",
+        items: {
+          create: normalizedItems.map((it) => ({
+            foodItemId: it.foodItemId,
+            name: it.name,
+            price: it.price,
+            quantity: it.quantity,
+            portionSize: it.portionSize,
+          })),
+        },
+      },
+      include: { items: true, deliveryAgent: true },
+    });
+
+    if (authenticatedCustomer && !authenticatedCustomer.phone) {
+      const existingByPhone = await prisma.customerUser.findUnique({ where: { phone: cleanPhone } });
+      if (!existingByPhone) {
+        await prisma.customerUser.update({
+          where: { id: authenticatedCustomer.id },
+          data: { phone: cleanPhone },
+        }).catch(() => {});
+      }
+    }
+
+    const notifyEmail =
+      authenticatedCustomer?.email || (body.customerEmail ? String(body.customerEmail).trim().toLowerCase() : null);
+    if (notifyEmail) {
+      sendOrderConfirmationEmail({
+        to: notifyEmail,
+        order: {
+          orderNumber: order.orderNumber,
+          customerName: order.customerName,
+          orderType: order.orderType,
+          totalAmount: order.totalAmount,
+          deliveryOtp: order.deliveryOtp,
+          paymentMethod: order.paymentMethod,
+          deliveryAddress: order.deliveryAddress,
+          items: order.items,
+        },
+      }).catch(() => {});
+    }
+
+    broadcastRealtimeEvent("ORDER_CREATED", {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      customerName: order.customerName,
+      customerPhone: order.customerPhone,
+      orderType: order.orderType,
+      status: order.status,
+      totalAmount: order.totalAmount,
+      deliveryAddress: order.deliveryAddress,
+      deliveryOtp: order.deliveryOtp,
+      itemsCount: order.items.length,
+    });
+
+    return res.json({ success: true, order, message: "Order placed successfully!" });
+  } catch (error) {
+    console.error("Error creating order:", error);
+    return res.status(500).json({ error: "Failed to place order: " + (error?.message || "Unknown error") });
+  }
+}
+
+async function getOrderById(req, res) {
+  try {
+    const { id } = req.params;
+    const order = await prisma.order.findFirst({
+      where: { OR: [{ id }, { orderNumber: id }] },
+      include: {
+        items: true,
+        deliveryAgent: {
+          select: { id: true, name: true, phone: true, vehicleNumber: true },
+        },
+      },
+    });
+
+    if (!order) {
+      return res.status(404).json({ error: "Order not found" });
+    }
+
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+    return res.json({ order });
+  } catch (error) {
+    console.error("Error fetching order:", error);
+    return res.status(500).json({ error: "Failed to fetch order details" });
+  }
+}
+
+async function updateOrder(req, res) {
+  try {
+    const { id } = req.params;
+    const body = req.body || {};
+    const {
+      action,
+      status,
+      paymentMethod,
+      paymentStatus,
+      upiTransactionId,
+      paymentConfirmedBy,
+      estimatedTime,
+      rejectionReason,
+      enteredOtp,
+      deliveryAgentId,
+      adminOverride,
+      riderLat,
+      riderLng,
+      rating,
+      deliveryRating,
+      reviewComment,
+    } = body;
+
+    const existing = await prisma.order.findFirst({
+      where: { OR: [{ id }, { orderNumber: id }] },
+    });
+
+    if (!existing) {
+      return res.status(404).json({ error: "Order not found" });
+    }
+
+    const adminSession = await getAdminSession(req);
+    if (adminOverride && !adminSession) {
+      return res.status(401).json({ error: "Unauthorized: Admin session required for adminOverride." });
+    }
+
+    if (status === "CANCELLED" && action !== "CUSTOMER_CANCEL" && !adminSession) {
+      return res.status(401).json({ error: "Unauthorized: Admin session required to cancel order." });
+    }
+
+    if (action === "CUSTOMER_CANCEL") {
+      if (existing.status !== "PENDING") {
+        return res.status(400).json({
+          error: "Kitchen has already accepted or started cooking this order. Please call +91 9885455342 to request cancellation.",
+        });
+      }
+
+      const cancelled = await prisma.order.update({
+        where: { id: existing.id },
+        data: {
+          status: "CANCELLED",
+          cancelledBy: "CUSTOMER",
+          cancelledAt: new Date(),
+          rejectionReason: rejectionReason || "Cancelled by customer before kitchen confirmation",
+        },
+        include: { items: true, deliveryAgent: true },
+      });
+
+      broadcastRealtimeEvent("ORDER_UPDATED", {
+        orderId: cancelled.id,
+        orderNumber: cancelled.orderNumber,
+        status: cancelled.status,
+        cancelledBy: "CUSTOMER",
+      });
+
+      return res.json({ success: true, order: cancelled });
+    }
+
+    if (action === "SUBMIT_UPI_PAYMENT") {
+      const updatedPayment = await prisma.order.update({
+        where: { id: existing.id },
+        data: {
+          paymentMethod: "UPI",
+          paymentStatus: "VERIFICATION_PENDING",
+          upiTransactionId: upiTransactionId ? String(upiTransactionId).trim() : "QR_SCANNED",
+          paymentConfirmedBy: "CUSTOMER_UTR",
+        },
+        include: { items: true, deliveryAgent: true },
+      });
+
+      broadcastRealtimeEvent("ORDER_UPDATED", {
+        orderId: updatedPayment.id,
+        orderNumber: updatedPayment.orderNumber,
+        paymentMethod: updatedPayment.paymentMethod,
+        paymentStatus: updatedPayment.paymentStatus,
+        upiTransactionId: updatedPayment.upiTransactionId,
+      });
+
+      return res.json({ success: true, order: updatedPayment });
+    }
+
+    if (action === "SUBMIT_REVIEW") {
+      if (existing.status !== "DELIVERED") {
+        return res.status(400).json({ error: "You can submit a rating once the order is delivered." });
+      }
+      const foodScore = Math.min(5, Math.max(1, Number(rating || 5)));
+      const riderScore = deliveryRating ? Math.min(5, Math.max(1, Number(deliveryRating))) : foodScore;
+
+      const reviewed = await prisma.order.update({
+        where: { id: existing.id },
+        data: {
+          rating: foodScore,
+          deliveryRating: riderScore,
+          reviewComment: reviewComment ? String(reviewComment).trim() : null,
+          reviewedAt: new Date(),
+        },
+        include: { items: true, deliveryAgent: true },
+      });
+
+      broadcastRealtimeEvent("ORDER_UPDATED", {
+        orderId: reviewed.id,
+        orderNumber: reviewed.orderNumber,
+        rating: reviewed.rating,
+      });
+
+      return res.json({ success: true, order: reviewed });
+    }
+
+    if (action === "UPDATE_RIDER_LOCATION" && riderLat !== undefined && riderLng !== undefined) {
+      const locUpdated = await prisma.order.update({
+        where: { id: existing.id },
+        data: {
+          riderLat: Number(riderLat),
+          riderLng: Number(riderLng),
+          riderLocationUpdatedAt: new Date(),
+        },
+      });
+
+      broadcastRealtimeEvent("RIDER_LOCATION_UPDATED", {
+        orderId: locUpdated.id,
+        orderNumber: locUpdated.orderNumber,
+        riderLat: locUpdated.riderLat,
+        riderLng: locUpdated.riderLng,
+      });
+
+      return res.json({ success: true });
+    }
+
+    if (action === "UPDATE_CUSTOMER_LOCATION" && body.customerLat !== undefined && body.customerLng !== undefined) {
+      const cLat = Number(body.customerLat);
+      const cLng = Number(body.customerLng);
+      const realDistanceKm = calculateDistanceKm(
+        UPAHAR_COORDINATES.lat,
+        UPAHAR_COORDINATES.lng,
+        cLat,
+        cLng
+      );
+
+      const custUpdated = await prisma.order.update({
+        where: { id: existing.id },
+        data: {
+          lat: cLat,
+          lng: cLng,
+          distanceKm: realDistanceKm,
+        },
+      });
+
+      broadcastRealtimeEvent("ORDER_UPDATED", {
+        orderId: custUpdated.id,
+        orderNumber: custUpdated.orderNumber,
+        customerLat: custUpdated.lat,
+        customerLng: custUpdated.lng,
+        distanceKm: custUpdated.distanceKm,
+      });
+
+      return res.json({ success: true, order: custUpdated, distanceKm: realDistanceKm });
+    }
+
+    if (
+      status === "OUT_FOR_DELIVERY" &&
+      deliveryAgentId &&
+      !adminOverride &&
+      existing.deliveryAgentId &&
+      existing.deliveryAgentId !== deliveryAgentId
+    ) {
+      return res.status(409).json({ error: "This delivery run was already claimed by another rider." });
+    }
+
+    if (status === "DELIVERED" && existing.orderType === "DELIVERY" && !adminOverride) {
+      if (!enteredOtp) {
+        return res.status(400).json({ error: "Delivery OTP is required to complete this order." });
+      }
+      if (String(enteredOtp).trim() !== existing.deliveryOtp.trim()) {
+        return res.status(400).json({
+          error: "Incorrect Delivery OTP! Please check the 4-digit OTP shown on the customer's phone.",
+        });
+      }
+    }
+
+    const updateData = {};
+    if (status !== undefined) updateData.status = status;
+    if (paymentMethod !== undefined) updateData.paymentMethod = paymentMethod;
+    if (paymentStatus !== undefined) updateData.paymentStatus = paymentStatus;
+    if (upiTransactionId !== undefined) updateData.upiTransactionId = upiTransactionId;
+    if (paymentConfirmedBy !== undefined) updateData.paymentConfirmedBy = paymentConfirmedBy;
+    if (estimatedTime !== undefined) updateData.estimatedTime = estimatedTime;
+    if (rejectionReason !== undefined) updateData.rejectionReason = rejectionReason;
+    if (deliveryAgentId !== undefined) {
+      updateData.deliveryAgentId =
+        deliveryAgentId && String(deliveryAgentId).trim() !== "" ? String(deliveryAgentId).trim() : null;
+    }
+
+    if (status === "DELIVERED") {
+      updateData.deliveredAt = new Date();
+      updateData.paymentCollectedAt = new Date();
+      updateData.paymentStatus = "PAID";
+      if (!updateData.paymentConfirmedBy && !existing.paymentConfirmedBy) {
+        updateData.paymentConfirmedBy =
+          (paymentMethod || existing.paymentMethod) === "COD" ? "COD_CASH" : "RIDER_QR";
+      }
+    }
+
+    const updated = await prisma.order.update({
+      where: { id: existing.id },
+      data: updateData,
+      include: { items: true, deliveryAgent: true },
+    });
+
+    broadcastRealtimeEvent("ORDER_UPDATED", {
+      orderId: updated.id,
+      orderNumber: updated.orderNumber,
+      status: updated.status,
+      estimatedTime: updated.estimatedTime,
+      deliveryAgentId: updated.deliveryAgentId,
+      deliveryAgent: updated.deliveryAgent,
+      paymentMethod: updated.paymentMethod,
+      paymentStatus: updated.paymentStatus,
+      totalAmount: updated.totalAmount,
+    });
+
+    if (status === "OUT_FOR_DELIVERY" && updated.deliveryAgentId) {
+      const activeAgent = await prisma.deliveryAgent
+        .update({
+          where: { id: updated.deliveryAgentId },
+          data: { status: "ON_DELIVERY" },
+        })
+        .catch(() => null);
+      if (activeAgent) {
+        broadcastRealtimeEvent("RIDER_STATUS_CHANGED", {
+          agent: activeAgent,
+          deliveryAgentId: activeAgent.id,
+          cashInHand: activeAgent.cashInHand,
+          totalDeliveries: activeAgent.totalDeliveries,
+          totalEarnings: activeAgent.totalEarnings,
+        });
+      }
+    }
+
+    if (status === "DELIVERED") {
+      broadcastRealtimeEvent("ORDER_DELIVERED", {
+        orderId: updated.id,
+        orderNumber: updated.orderNumber,
+        totalAmount: updated.totalAmount,
+        paymentMethod: updated.paymentMethod,
+        customerName: updated.customerName,
+      });
+    }
+
+    const effectiveAgentId = deliveryAgentId || existing.deliveryAgentId;
+    const finalPaymentMethod = updated.paymentMethod;
+    if (status === "DELIVERED" && existing.status !== "DELIVERED" && effectiveAgentId) {
+      const updatedAgent = await prisma.deliveryAgent.update({
+        where: { id: effectiveAgentId },
+        data: {
+          totalDeliveries: { increment: 1 },
+          totalEarnings: { increment: Math.max(20, updated.deliveryFee || 25) },
+          ...(finalPaymentMethod === "COD" && {
+            cashInHand: { increment: updated.totalAmount },
+          }),
+          status: "ACTIVE",
+        },
+      });
+
+      broadcastRealtimeEvent("RIDER_STATUS_CHANGED", {
+        agent: updatedAgent,
+        deliveryAgentId: effectiveAgentId,
+        cashInHand: updatedAgent.cashInHand,
+        totalDeliveries: updatedAgent.totalDeliveries,
+        totalEarnings: updatedAgent.totalEarnings,
+      });
+    }
+
+    return res.json({ success: true, order: updated });
+  } catch (error) {
+    console.error("Error updating order:", error);
+    return res.status(500).json({ error: "Failed to update order" });
+  }
+}
+
+module.exports = {
+  getOrders,
+  createOrder,
+  getOrderById,
+  updateOrder,
+};

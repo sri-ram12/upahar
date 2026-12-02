@@ -1,0 +1,16 @@
+{"timestamp":"00:00:03.799","source":"Server","level":"LOG","message":""}
+{"timestamp":"00:00:03.806","source":"Server","level":"LOG","message":"✓ Generated AGENTS.md and CLAUDE.md for AI agents. Set `agentRules: false` in next.config to disable."}
+{"timestamp":"00:06:38.709","source":"Server","level":"LOG","message":"○ Compiling / ..."}
+{"timestamp":"00:06:50.031","source":"Browser","level":"INFO","message":"Download the React DevTools for a better development experience: https://react.dev/link/react-devtools"}
+{"timestamp":"00:06:50.196","source":"Browser","level":"LOG","message":"UPAHAR Multi-PWA Service Worker registered: http://localhost:3002/"}
+{"timestamp":"00:06:54.255","source":"Browser","level":"INFO","message":"Download the React DevTools for a better development experience: https://react.dev/link/react-devtools"}
+{"timestamp":"00:06:54.519","source":"Server","level":"ERROR","message":"Failed to proxy http://localhost:5000/api/delivery/auth AggregateError"}
+{"timestamp":"00:06:54.530","source":"Server","level":"ERROR","message":"AggregateError"}
+{"timestamp":"00:06:54.588","source":"Server","level":"ERROR","message":"Failed to proxy http://localhost:5000/api/delivery/auth AggregateError"}
+{"timestamp":"00:06:54.600","source":"Server","level":"ERROR","message":"AggregateError"}
+{"timestamp":"00:06:54.934","source":"Browser","level":"LOG","message":"UPAHAR Multi-PWA Service Worker registered: http://localhost:3002/"}
+{"timestamp":"00:06:54.934","source":"Browser","level":"LOG","message":"UPAHAR Multi-PWA Service Worker registered: http://localhost:3002/"}
+{"timestamp":"00:07:40.216","source":"Server","level":"ERROR","message":"Failed to proxy http://localhost:5000/api/delivery/auth AggregateError"}
+{"timestamp":"00:07:40.224","source":"Server","level":"ERROR","message":"AggregateError"}
+{"timestamp":"00:08:03.692","source":"Server","level":"ERROR","message":"Failed to proxy http://localhost:5000/api/delivery/auth AggregateError"}
+{"timestamp":"00:08:03.701","source":"Server","level":"ERROR","message":"AggregateError"}
