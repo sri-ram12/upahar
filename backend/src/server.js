@@ -53,7 +53,15 @@ app.use((req, res, next) => {
   next();
 });
 
-// Health & DB connectivity check
+// Root & Health check
+app.get("/", (req, res) => {
+  res.json({
+    status: "ok",
+    service: "upahar-central-backend",
+    endpoints: ["/health", "/api/websites", "/api/menu", "/api/orders"],
+  });
+});
+
 app.get("/health", async (req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
