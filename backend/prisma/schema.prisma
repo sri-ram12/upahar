@@ -118,6 +118,11 @@ model RestaurantSetting {
   upiId                   String   @default("paytm.s2fno8y@pty")
   upiMerchantName         String   @default("Suravajjula Sai Sri Vamsi")
   paymentQrUrl            String   @default("/images/payment-qr.jpg")
+  cancelFeePendingPercent       Float @default(0)
+  cancelFeeConfirmedPercent     Float @default(25)
+  cancelFeePreparingPercent     Float @default(50)
+  cancelFeeOutForDeliveryPercent Float @default(100)
+  allowCancelAfterConfirm       Boolean @default(false)
   fssaiNumber             String?
   instagramUrl            String   @default("https://instagram.com/upahartiffins")
   pureVegPledge           String   @default("100% Pure Vegetarian Kitchen • Pure Desi Ghee • RO Purified Water")
@@ -234,11 +239,21 @@ model Order {
   subtotal                Float
   totalAmount             Float
   specialInstructions     String?
-  paymentMethod           String         @default("COD") // "COD" | "UPI" | "QR_ON_DELIVERY"
-  paymentStatus           String         @default("PENDING") // "PENDING" | "VERIFICATION_PENDING" | "PAID"
+  paymentMethod           String         @default("COD") // "COD" | "UPI" | "QR_ON_DELIVERY" | "ONLINE"
+  paymentStatus           String         @default("PENDING") // "PENDING" | "VERIFICATION_PENDING" | "PAID" | "FAILED" | "REFUND_PENDING" | "REFUNDED"
   upiTransactionId        String?
   paymentConfirmedBy      String?
-  status                  String         @default("PENDING") // "PENDING" | "CONFIRMED" | "PREPARING" | "FOOD_READY" | "OUT_FOR_DELIVERY" | "ARRIVED" | "DELIVERED" | "CANCELLED"
+  idempotencyKey          String?        @unique
+  paymentGateway          String?        // "COD" | "UPI" | "SANDBOX"
+  gatewayOrderId          String?
+  gatewayPaymentId        String?        @unique
+  cancellationFee         Float          @default(0)
+  refundAmount            Float          @default(0)
+  refundStatus            String?        // "REFUND_PENDING" | "REFUNDED" | "NONE"
+  refundId                String?
+  refundedAt              DateTime?
+  deliveryFailureReason   String?
+  status                  String         @default("PENDING") // "PENDING" | "CONFIRMED" | "PREPARING" | "FOOD_READY" | "OUT_FOR_DELIVERY" | "ARRIVED" | "DELIVERED" | "DELIVERY_FAILED" | "CANCELLED"
   deliveryOtp             String         @default("1234") // 4-digit code shown to customer and verified by delivery boy
   deliveryAgentId         String?
   deliveryAgent           DeliveryAgent? @relation(fields: [deliveryAgentId], references: [id], onDelete: SetNull)
@@ -258,6 +273,42 @@ model Order {
   createdAt               DateTime       @default(now())
   updatedAt               DateTime       @updatedAt
   items                   OrderItem[]
+  transactions            PaymentTransaction[]
+}
+
+model PaymentTransaction {
+  id               String   @id @default(cuid())
+  orderId          String
+  order            Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderNumber      String
+  amount           Float
+  currency         String   @default("INR")
+  paymentMethod    String
+  gateway          String   @default("SANDBOX")
+  gatewayOrderId   String?
+  gatewayPaymentId String?  @unique
+  idempotencyKey   String?  @unique
+  type             String   @default("PAYMENT") // "PAYMENT" | "REFUND" | "COD_COLLECTION"
+  status           String   @default("PENDING") // "PENDING" | "VERIFICATION_PENDING" | "PAID" | "FAILED" | "REFUND_PENDING" | "REFUNDED"
+  failureReason    String?
+  rawPayload       String?
+  performedBy      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model PaymentAuditLog {
+  id             String   @id @default(cuid())
+  orderId        String
+  orderNumber    String
+  action         String
+  previousStatus String?
+  newStatus      String?
+  amount         Float?
+  actorRole      String?
+  actorId        String?
+  details        String?
+  createdAt      DateTime @default(now())
 }
 
 model OrderItem {

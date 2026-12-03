@@ -8,6 +8,11 @@ const { evaluateDivisionStatus, getDivisionForCategory } = require("../services/
 const { getSubsitesAndSettings } = require("../services/subsiteData");
 const { sendOrderConfirmationEmail } = require("../services/mailer");
 const { rateLimit, getClientIp } = require("../middleware/rateLimit");
+const {
+  calculateCancellationOutcome,
+  recordPaymentTransaction,
+  recordPaymentAudit,
+} = require("../services/paymentService");
 
 async function getOrders(req, res) {
   try {
@@ -197,9 +202,26 @@ async function createOrder(req, res) {
       paymentMethod = "COD",
       couponCode,
       upiTransactionId,
+      idempotencyKey: bodyIdempotencyKey,
       simulatorBypassHours: requestedBypass = false,
       items,
     } = body;
+
+    const idempotencyKey = bodyIdempotencyKey || req.headers["x-idempotency-key"] || null;
+    if (idempotencyKey) {
+      const existingOrder = await prisma.order.findUnique({
+        where: { idempotencyKey: String(idempotencyKey) },
+        include: { items: true, deliveryAgent: true },
+      });
+      if (existingOrder) {
+        return res.json({
+          success: true,
+          deduplicated: true,
+          order: existingOrder,
+          message: "Order already processed (idempotent replay).",
+        });
+      }
+    }
 
     const adminUser = await getAdminSession(req);
     const simulatorBypassHours = Boolean(requestedBypass && adminUser);
@@ -382,6 +404,8 @@ async function createOrder(req, res) {
         ? "QR_ON_DELIVERY"
         : paymentMethod === "UPI"
         ? "UPI"
+        : paymentMethod === "ONLINE"
+        ? "ONLINE"
         : "COD";
 
     const initialPaymentStatus = cleanUtr ? "VERIFICATION_PENDING" : "PENDING";
@@ -413,6 +437,8 @@ async function createOrder(req, res) {
         paymentMethod: normalizedPaymentMethod,
         paymentStatus: initialPaymentStatus,
         upiTransactionId: cleanUtr,
+        idempotencyKey: idempotencyKey ? String(idempotencyKey) : null,
+        paymentGateway: normalizedPaymentMethod === "ONLINE" ? "SANDBOX" : normalizedPaymentMethod,
         paymentConfirmedBy: cleanUtr ? "CUSTOMER_UTR" : null,
         status: "PENDING",
         deliveryOtp,
@@ -594,10 +620,14 @@ async function updateOrder(req, res) {
     }
 
     if (action === "CUSTOMER_CANCEL") {
-      if (existing.status !== "PENDING") {
-        return res.status(400).json({
-          error: "Kitchen has already accepted or started cooking this order. Please call +91 9885455342 to request cancellation.",
-        });
+      const settings = await prisma.restaurantSetting.findUnique({ where: { id: "default" } });
+      const outcome = calculateCancellationOutcome({
+        order: existing,
+        settings,
+        reasonType: "CUSTOMER_CANCEL",
+      });
+      if (!outcome.allowed) {
+        return res.status(400).json({ error: outcome.error });
       }
 
       const cancelled = await prisma.order.update({
@@ -606,9 +636,25 @@ async function updateOrder(req, res) {
           status: "CANCELLED",
           cancelledBy: "CUSTOMER",
           cancelledAt: new Date(),
-          rejectionReason: rejectionReason || "Cancelled by customer before kitchen confirmation",
+          rejectionReason: rejectionReason || "Cancelled by customer",
+          cancellationFee: outcome.cancellationFee,
+          refundAmount: outcome.refundAmount,
+          refundStatus: outcome.refundStatus,
+          paymentStatus: outcome.paymentStatus,
         },
         include: { items: true, deliveryAgent: true },
+      });
+
+      await recordPaymentAudit({
+        orderId: cancelled.id,
+        orderNumber: cancelled.orderNumber,
+        action: "CUSTOMER_CANCELLED",
+        previousStatus: existing.paymentStatus,
+        newStatus: cancelled.paymentStatus,
+        amount: cancelled.refundAmount,
+        actorRole: authCustomer ? "CUSTOMER" : "GUEST",
+        actorId: authCustomer?.id || null,
+        details: `Fee: ₹${outcome.cancellationFee}, Refund: ₹${outcome.refundAmount} (${outcome.refundStatus})`,
       });
 
       broadcastRealtimeEvent("ORDER_UPDATED", {
@@ -616,6 +662,10 @@ async function updateOrder(req, res) {
         orderNumber: cancelled.orderNumber,
         status: cancelled.status,
         cancelledBy: "CUSTOMER",
+        cancellationFee: cancelled.cancellationFee,
+        refundAmount: cancelled.refundAmount,
+        refundStatus: cancelled.refundStatus,
+        paymentStatus: cancelled.paymentStatus,
       });
 
       return res.json({ success: true, order: cancelled });
@@ -731,7 +781,9 @@ async function updateOrder(req, res) {
     }
 
     // Strict RBAC for status & fulfillment updates
-    const isRiderDeliveryStatus = ["OUT_FOR_DELIVERY", "ARRIVED", "DELIVERED"].includes(status);
+    const isCustomerRefused = action === "CUSTOMER_REFUSED";
+    const isRiderDeliveryStatus =
+      ["OUT_FOR_DELIVERY", "ARRIVED", "DELIVERED", "DELIVERY_FAILED"].includes(status) || isCustomerRefused;
     if (!adminSession) {
       if (!deliverySession) {
         if (authCustomer) {
@@ -787,6 +839,26 @@ async function updateOrder(req, res) {
           : null;
     }
 
+    if (status === "CANCELLED" || status === "DELIVERY_FAILED" || isCustomerRefused) {
+      const settings = await prisma.restaurantSetting.findUnique({ where: { id: "default" } });
+      const reasonType = isCustomerRefused
+        ? "CUSTOMER_REFUSED"
+        : status === "DELIVERY_FAILED"
+        ? "DELIVERY_FAILED"
+        : "VENDOR_REJECT";
+      const outcome = calculateCancellationOutcome({ order: existing, settings, reasonType });
+      updateData.status = status === "DELIVERY_FAILED" || isCustomerRefused ? "DELIVERY_FAILED" : "CANCELLED";
+      updateData.cancelledAt = new Date();
+      updateData.cancelledBy = isCustomerRefused ? "CUSTOMER_REFUSED" : status === "DELIVERY_FAILED" ? "RIDER" : "ADMIN";
+      updateData.cancellationFee = outcome.cancellationFee;
+      updateData.refundAmount = outcome.refundAmount;
+      updateData.refundStatus = outcome.refundStatus;
+      updateData.paymentStatus = outcome.paymentStatus;
+      if (body.deliveryFailureReason || rejectionReason) {
+        updateData.deliveryFailureReason = body.deliveryFailureReason || rejectionReason;
+      }
+    }
+
     if (status === "DELIVERED") {
       updateData.deliveredAt = new Date();
       updateData.paymentCollectedAt = new Date();
@@ -803,6 +875,49 @@ async function updateOrder(req, res) {
       include: { items: true, deliveryAgent: true },
     });
 
+    if (status === "CANCELLED" || status === "DELIVERY_FAILED" || isCustomerRefused) {
+      await recordPaymentAudit({
+        orderId: updated.id,
+        orderNumber: updated.orderNumber,
+        action: isCustomerRefused ? "CUSTOMER_REFUSED_DELIVERY" : status === "DELIVERY_FAILED" ? "DELIVERY_FAILED" : "VENDOR_REJECTED",
+        previousStatus: existing.paymentStatus,
+        newStatus: updated.paymentStatus,
+        amount: updated.refundAmount,
+        actorRole: adminSession ? adminSession.role : "DELIVERY_AGENT",
+        actorId: adminSession?.id || deliverySession?.id || null,
+        details: `Fee: ₹${updated.cancellationFee}, Refund: ₹${updated.refundAmount} (${updated.refundStatus})`,
+      });
+      if (updated.deliveryAgentId && (status === "DELIVERY_FAILED" || isCustomerRefused)) {
+        await prisma.deliveryAgent
+          .update({ where: { id: updated.deliveryAgentId }, data: { status: "ACTIVE" } })
+          .catch(() => null);
+      }
+    }
+
+    if (status === "DELIVERED" && existing.status !== "DELIVERED") {
+      await recordPaymentTransaction({
+        orderId: updated.id,
+        orderNumber: updated.orderNumber,
+        amount: updated.totalAmount,
+        paymentMethod: updated.paymentMethod,
+        gateway: updated.paymentMethod === "COD" ? "COD" : updated.paymentGateway || "UPI",
+        gatewayPaymentId: `deliv_${updated.id}_${Date.now()}`,
+        type: updated.paymentMethod === "COD" ? "COD_COLLECTION" : "PAYMENT",
+        status: "PAID",
+        performedBy: deliverySession?.id || adminSession?.email || "SYSTEM",
+      }).catch(() => {});
+      await recordPaymentAudit({
+        orderId: updated.id,
+        orderNumber: updated.orderNumber,
+        action: updated.paymentMethod === "COD" ? "COD_COLLECTED" : "ORDER_DELIVERED_PAID",
+        previousStatus: existing.paymentStatus,
+        newStatus: "PAID",
+        amount: updated.totalAmount,
+        actorRole: deliverySession ? "DELIVERY_AGENT" : adminSession?.role || "SYSTEM",
+        actorId: deliverySession?.id || adminSession?.id || null,
+      });
+    }
+
     broadcastRealtimeEvent("ORDER_UPDATED", {
       orderId: updated.id,
       orderNumber: updated.orderNumber,
@@ -812,6 +927,9 @@ async function updateOrder(req, res) {
       deliveryAgent: updated.deliveryAgent,
       paymentMethod: updated.paymentMethod,
       paymentStatus: updated.paymentStatus,
+      cancellationFee: updated.cancellationFee,
+      refundAmount: updated.refundAmount,
+      refundStatus: updated.refundStatus,
       totalAmount: updated.totalAmount,
     });
 

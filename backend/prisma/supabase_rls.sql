@@ -15,6 +15,8 @@ ALTER TABLE "RestaurantSetting" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "SubsiteConfig" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "GalleryImage" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "ContactMessage" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "PaymentTransaction" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "PaymentAuditLog" ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "deny_direct_postgrest_AdminUser" ON "AdminUser";
 CREATE POLICY "deny_direct_postgrest_AdminUser" ON "AdminUser" FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
@@ -39,6 +41,12 @@ CREATE POLICY "deny_direct_postgrest_Coupon" ON "Coupon" FOR ALL TO anon, authen
 
 DROP POLICY IF EXISTS "deny_direct_postgrest_ContactMessage" ON "ContactMessage";
 CREATE POLICY "deny_direct_postgrest_ContactMessage" ON "ContactMessage" FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
+
+DROP POLICY IF EXISTS "deny_direct_postgrest_PaymentTransaction" ON "PaymentTransaction";
+CREATE POLICY "deny_direct_postgrest_PaymentTransaction" ON "PaymentTransaction" FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
+
+DROP POLICY IF EXISTS "deny_direct_postgrest_PaymentAuditLog" ON "PaymentAuditLog";
+CREATE POLICY "deny_direct_postgrest_PaymentAuditLog" ON "PaymentAuditLog" FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
 
 DROP POLICY IF EXISTS "public_read_FoodItem" ON "FoodItem";
 CREATE POLICY "public_read_FoodItem" ON "FoodItem" FOR SELECT TO anon, authenticated USING (true);
