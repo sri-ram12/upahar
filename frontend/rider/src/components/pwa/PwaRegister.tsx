@@ -252,12 +252,35 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
     setIsInstalled(isStandalone);
 
-    // Register Multi-Panel Service Worker
+    // Register Service Worker with auto-update on new deployments
+    let updateInterval: ReturnType<typeof setInterval> | null = null;
+    let handleVisibilityChange: (() => void) | null = null;
+    let handleControllerChange: (() => void) | null = null;
+
     if ("serviceWorker" in navigator) {
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let refreshing = false;
+
+      handleControllerChange = () => {
+        if (!hadController || refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      };
+      navigator.serviceWorker.addEventListener("controllerchange", handleControllerChange);
+
       navigator.serviceWorker
-        .register("/sw.js", { scope: "/" })
+        .register("/sw.js", { scope: "/", updateViaCache: "none" })
         .then((reg) => {
-          console.log("UPAHAR Multi-PWA Service Worker registered:", reg.scope);
+          reg.update().catch(() => {});
+          updateInterval = setInterval(() => {
+            reg.update().catch(() => {});
+          }, 60_000);
+          handleVisibilityChange = () => {
+            if (document.visibilityState === "visible") {
+              reg.update().catch(() => {});
+            }
+          };
+          document.addEventListener("visibilitychange", handleVisibilityChange);
         })
         .catch((err) => {
           console.warn("UPAHAR PWA Service Worker registration warning:", err);
@@ -280,6 +303,11 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     return () => {
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
       window.removeEventListener("appinstalled", handleAppInstalled);
+      if (updateInterval) clearInterval(updateInterval);
+      if (handleVisibilityChange) document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (handleControllerChange && "serviceWorker" in navigator) {
+        navigator.serviceWorker.removeEventListener("controllerchange", handleControllerChange);
+      }
     };
   }, []);
 

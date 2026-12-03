@@ -113,7 +113,7 @@ export default function PwaInstallModal() {
               }`}
             >
               <Smartphone className="w-3.5 h-3.5" />
-              <span>All 5 Apps ({UPAHAR_PWA_APPS.length})</span>
+              <span>Customer App</span>
             </button>
             <button
               type="button"
@@ -128,16 +128,6 @@ export default function PwaInstallModal() {
               <span>Installation Guide</span>
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={downloadAllPwaShortcuts}
-            className="w-full sm:w-auto px-3.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer shadow-xs"
-            title="Download all 5 Desktop shortcut (.url) files at once"
-          >
-            <FileDown className="w-3.5 h-3.5 text-amber-800" />
-            <span>Download All 5 Windows Shortcuts</span>
-          </button>
         </div>
 
         {/* Scrollable Modal Content */}

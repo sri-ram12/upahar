@@ -44,6 +44,9 @@ async function getAdminSession(req) {
 
   const payload = verifyToken(token);
   if (!payload || !payload.id) return null;
+  if (payload.role && !["ADMIN", "SUPER_ADMIN", "STAFF", "VENDOR", "KITCHEN"].includes(String(payload.role).toUpperCase())) {
+    return null;
+  }
 
   const user = await prisma.adminUser.findUnique({
     where: { id: payload.id },
@@ -103,7 +106,7 @@ async function getAuthenticatedCustomer(req) {
     if (!token) return null;
 
     const payload = verifyToken(token);
-    if (!payload?.id) return null;
+    if (!payload?.id || (payload.role && payload.role !== "CUSTOMER")) return null;
 
     const customer = await prisma.customerUser.findUnique({
       where: { id: payload.id },
@@ -136,7 +139,7 @@ async function getDeliverySession(req) {
     if (!token) return null;
 
     const payload = verifyToken(token);
-    if (!payload?.id) return null;
+    if (!payload?.id || (payload.role && payload.role !== "DELIVERY_AGENT")) return null;
 
     const agent = await prisma.deliveryAgent.findUnique({
       where: { id: payload.id },

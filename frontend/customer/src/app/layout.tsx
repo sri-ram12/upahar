@@ -58,7 +58,6 @@ export const metadata: Metadata = {
   },
 };
 
-import FloatingWhatsAppButton from "@/components/layout/FloatingWhatsAppButton";
 import { CartProvider } from "@/context/CartContext";
 import { CustomerAuthProvider } from "@/context/CustomerAuthContext";
 import CartDrawer from "@/components/cart/CartDrawer";
@@ -209,7 +208,6 @@ export default function RootLayout({
                 <FloatingCartBar />
                 <CartDrawer />
                 <CustomerAuthModal />
-                <FloatingWhatsAppButton />
               </CartProvider>
             </CustomerAuthProvider>
           </PwaProvider>

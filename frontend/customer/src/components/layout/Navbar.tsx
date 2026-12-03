@@ -786,16 +786,6 @@ export default function Navbar() {
               </button>
 
               <a
-                href="https://wa.me/919885455342?text=Namaste!%20I%20am%20visiting%20your%20website%20and%20would%20like%20further%20details%20about%20Upahar%20Tiffins."
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full py-2.5 rounded-xl text-xs font-bold text-center flex items-center justify-center space-x-2 bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm"
-              >
-                <MessageSquare className="w-4 h-4 text-white" />
-                <span>WhatsApp Owner (9885455342)</span>
-              </a>
-
-              <a
                 href="https://maps.app.goo.gl/6611R6FD1JZagSJt9"
                 target="_blank"
                 rel="noopener noreferrer"

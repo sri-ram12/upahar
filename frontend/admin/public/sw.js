@@ -1,5 +1,5 @@
 // UPAHAR Multi-Panel Progressive Web App Service Worker
-const CACHE_NAME = 'upahar-pwa-v5';
+const CACHE_NAME = 'upahar-pwa-v6';
 
 const STATIC_ASSETS = [
   '/',

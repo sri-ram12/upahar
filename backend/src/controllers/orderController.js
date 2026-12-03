@@ -15,8 +15,16 @@ async function getOrders(req, res) {
     const includeStats = stats === "true";
     const limit = Math.min(100, Math.max(1, parseInt(String(limitParam || "50"), 10)));
 
-    const adminSession = await getAdminSession(req);
+    const [adminSession, deliverySession, authCustomer] = await Promise.all([
+      getAdminSession(req),
+      getDeliverySession(req),
+      getAuthenticatedCustomer(req),
+    ]);
+
     if (includeStats && !adminSession) {
+      if (deliverySession || authCustomer) {
+        return res.status(403).json({ error: "Forbidden: Admin role required to view financial statistics" });
+      }
       return res.status(401).json({ error: "Unauthorized: Admin session required to view financial statistics" });
     }
 
@@ -25,37 +33,51 @@ async function getOrders(req, res) {
       where.status = String(status);
     }
 
-    const customerFilters = [];
-    if (phone) customerFilters.push({ customerPhone: String(phone).replace(/\D/g, "") });
-    if (customerId) customerFilters.push({ customerId: String(customerId) });
-    if (orderNumbers) {
-      const nums = String(orderNumbers)
-        .split(",")
-        .map((n) => n.trim())
-        .filter(Boolean);
-      if (nums.length > 0) {
-        customerFilters.push({ orderNumber: { in: nums } });
+    const cleanQueryPhone = phone ? String(phone).replace(/\D/g, "") : "";
+    const queryOrderNums = orderNumbers
+      ? String(orderNumbers)
+          .split(",")
+          .map((n) => n.trim())
+          .filter(Boolean)
+      : [];
+
+    if (adminSession) {
+      const customerFilters = [];
+      if (cleanQueryPhone) customerFilters.push({ customerPhone: cleanQueryPhone });
+      if (customerId) customerFilters.push({ customerId: String(customerId) });
+      if (queryOrderNums.length > 0) customerFilters.push({ orderNumber: { in: queryOrderNums } });
+      if (customerFilters.length === 1) Object.assign(where, customerFilters[0]);
+      else if (customerFilters.length > 1) where.OR = customerFilters;
+    } else if (deliverySession) {
+      where.OR = [
+        { deliveryAgentId: deliverySession.id },
+        {
+          orderType: "DELIVERY",
+          deliveryAgentId: null,
+          status: { in: ["CONFIRMED", "PREPARING", "FOOD_READY"] },
+        },
+      ];
+    } else if (authCustomer) {
+      if (customerId && String(customerId) !== authCustomer.id) {
+        return res.status(403).json({ error: "Forbidden: Cannot view another customer's orders" });
       }
-    }
-
-    const deliverySession = await getDeliverySession(req);
-    const isStaff = Boolean(adminSession || deliverySession);
-
-    if (customerFilters.length === 0 && !isStaff) {
-      const authCustomer = await getAuthenticatedCustomer(req);
-      if (authCustomer) {
-        where.OR = [
-          { customerId: authCustomer.id },
-          ...(authCustomer.phone ? [{ customerPhone: authCustomer.phone }] : []),
-        ];
+      if (cleanQueryPhone && authCustomer.phone && cleanQueryPhone !== authCustomer.phone) {
+        return res.status(403).json({ error: "Forbidden: Cannot view orders for another phone number" });
+      }
+      where.OR = [
+        { customerId: authCustomer.id },
+        ...(authCustomer.phone ? [{ customerPhone: authCustomer.phone }] : []),
+      ];
+    } else {
+      if (cleanQueryPhone || customerId) {
+        return res.status(401).json({ error: "Unauthorized: Sign in required to query customer orders" });
+      }
+      if (queryOrderNums.length > 0) {
+        where.orderNumber = { in: queryOrderNums };
       } else {
         res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
         return res.json({ orders: [] });
       }
-    } else if (customerFilters.length === 1) {
-      Object.assign(where, customerFilters[0]);
-    } else if (customerFilters.length > 1) {
-      where.OR = customerFilters;
     }
 
     const orders = await prisma.order.findMany({
@@ -365,7 +387,7 @@ async function createOrder(req, res) {
     const initialPaymentStatus = cleanUtr ? "VERIFICATION_PENDING" : "PENDING";
 
     const authenticatedCustomer = await getAuthenticatedCustomer(req);
-    const resolvedCustomerId = authenticatedCustomer?.id || customerId || null;
+    const resolvedCustomerId = authenticatedCustomer?.id || (adminUser && customerId ? String(customerId) : null);
 
     const order = await prisma.order.create({
       data: {
@@ -473,6 +495,31 @@ async function getOrderById(req, res) {
       return res.status(404).json({ error: "Order not found" });
     }
 
+    const [adminSession, deliverySession, authCustomer] = await Promise.all([
+      getAdminSession(req),
+      getDeliverySession(req),
+      getAuthenticatedCustomer(req),
+    ]);
+
+    if (!adminSession) {
+      if (deliverySession) {
+        const isAssignedToRider = order.deliveryAgentId === deliverySession.id;
+        const isAvailableRun =
+          order.orderType === "DELIVERY" &&
+          !order.deliveryAgentId &&
+          ["CONFIRMED", "PREPARING", "FOOD_READY"].includes(order.status);
+        if (!isAssignedToRider && !isAvailableRun) {
+          return res.status(403).json({ error: "Forbidden: Order is not assigned to this delivery partner" });
+        }
+      } else if (authCustomer) {
+        const ownsById = order.customerId && order.customerId === authCustomer.id;
+        const ownsByPhone = authCustomer.phone && order.customerPhone === authCustomer.phone;
+        if (order.customerId && !ownsById && !ownsByPhone) {
+          return res.status(403).json({ error: "Forbidden: You cannot view another customer's order" });
+        }
+      }
+    }
+
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
     return res.json({ order });
   } catch (error) {
@@ -512,13 +559,38 @@ async function updateOrder(req, res) {
       return res.status(404).json({ error: "Order not found" });
     }
 
-    const adminSession = await getAdminSession(req);
+    const [adminSession, deliverySession, authCustomer] = await Promise.all([
+      getAdminSession(req),
+      getDeliverySession(req),
+      getAuthenticatedCustomer(req),
+    ]);
+
     if (adminOverride && !adminSession) {
+      if (deliverySession || authCustomer) {
+        return res.status(403).json({ error: "Forbidden: Admin role required for adminOverride." });
+      }
       return res.status(401).json({ error: "Unauthorized: Admin session required for adminOverride." });
     }
 
     if (status === "CANCELLED" && action !== "CUSTOMER_CANCEL" && !adminSession) {
+      if (deliverySession || authCustomer) {
+        return res.status(403).json({ error: "Forbidden: Admin role required to cancel order." });
+      }
       return res.status(401).json({ error: "Unauthorized: Admin session required to cancel order." });
+    }
+
+    const isCustomerAction = ["CUSTOMER_CANCEL", "SUBMIT_UPI_PAYMENT", "SUBMIT_REVIEW", "UPDATE_CUSTOMER_LOCATION"].includes(action);
+    if (isCustomerAction) {
+      if (deliverySession && !adminSession) {
+        return res.status(403).json({ error: "Forbidden: Delivery partners cannot perform customer actions." });
+      }
+      if (authCustomer && !adminSession && existing.customerId) {
+        const ownsById = existing.customerId === authCustomer.id;
+        const ownsByPhone = authCustomer.phone && existing.customerPhone === authCustomer.phone;
+        if (!ownsById && !ownsByPhone) {
+          return res.status(403).json({ error: "Forbidden: You cannot modify another customer's order." });
+        }
+      }
     }
 
     if (action === "CUSTOMER_CANCEL") {
@@ -600,6 +672,15 @@ async function updateOrder(req, res) {
     }
 
     if (action === "UPDATE_RIDER_LOCATION" && riderLat !== undefined && riderLng !== undefined) {
+      if (!adminSession && !deliverySession) {
+        if (authCustomer) {
+          return res.status(403).json({ error: "Forbidden: Rider or Admin role required to update rider location." });
+        }
+        return res.status(401).json({ error: "Unauthorized: Rider or Admin session required." });
+      }
+      if (deliverySession && !adminSession && existing.deliveryAgentId && existing.deliveryAgentId !== deliverySession.id) {
+        return res.status(403).json({ error: "Forbidden: Order is assigned to another delivery partner." });
+      }
       const locUpdated = await prisma.order.update({
         where: { id: existing.id },
         data: {
@@ -649,6 +730,25 @@ async function updateOrder(req, res) {
       return res.json({ success: true, order: custUpdated, distanceKm: realDistanceKm });
     }
 
+    // Strict RBAC for status & fulfillment updates
+    const isRiderDeliveryStatus = ["OUT_FOR_DELIVERY", "ARRIVED", "DELIVERED"].includes(status);
+    if (!adminSession) {
+      if (!deliverySession) {
+        if (authCustomer) {
+          return res.status(403).json({ error: "Forbidden: Staff or Delivery Partner role required to update order status." });
+        }
+        return res.status(401).json({ error: "Unauthorized: Authentication required to update order." });
+      }
+      if (!isRiderDeliveryStatus) {
+        return res.status(403).json({ error: "Forbidden: Only Admin/Kitchen can perform this order transition." });
+      }
+      if (existing.deliveryAgentId && existing.deliveryAgentId !== deliverySession.id) {
+        return res.status(status === "OUT_FOR_DELIVERY" ? 409 : 403).json({
+          error: "Forbidden: This delivery run is assigned to another rider.",
+        });
+      }
+    }
+
     if (
       status === "OUT_FOR_DELIVERY" &&
       deliveryAgentId &&
@@ -678,9 +778,13 @@ async function updateOrder(req, res) {
     if (paymentConfirmedBy !== undefined) updateData.paymentConfirmedBy = paymentConfirmedBy;
     if (estimatedTime !== undefined) updateData.estimatedTime = estimatedTime;
     if (rejectionReason !== undefined) updateData.rejectionReason = rejectionReason;
-    if (deliveryAgentId !== undefined) {
+    const effectiveDeliveryAgentId =
+      !adminSession && deliverySession ? deliverySession.id : deliveryAgentId;
+    if (effectiveDeliveryAgentId !== undefined) {
       updateData.deliveryAgentId =
-        deliveryAgentId && String(deliveryAgentId).trim() !== "" ? String(deliveryAgentId).trim() : null;
+        effectiveDeliveryAgentId && String(effectiveDeliveryAgentId).trim() !== ""
+          ? String(effectiveDeliveryAgentId).trim()
+          : null;
     }
 
     if (status === "DELIVERED") {

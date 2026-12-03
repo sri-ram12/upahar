@@ -152,7 +152,7 @@ export default function Footer() {
               <li>
                 <Link href="/apps" className={`${headingAccent} hover:opacity-80 font-bold transition flex items-center space-x-1`}>
                   <Download className="w-3.5 h-3.5" />
-                  <span>Download Web Apps (5 PWAs)</span>
+                  <span>Install Customer App (PWA)</span>
                 </Link>
               </li>
               <li>

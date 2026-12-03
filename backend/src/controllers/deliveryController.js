@@ -102,6 +102,9 @@ async function getDeliveryAgents(req, res) {
   try {
     const adminSession = await getAdminSession(req);
     const deliverySession = await getDeliverySession(req);
+    if (!adminSession && !deliverySession) {
+      return res.status(401).json({ error: "Unauthorized: Staff or Rider authentication required" });
+    }
 
     const agents = await prisma.deliveryAgent.findMany({
       orderBy: { createdAt: "desc" },

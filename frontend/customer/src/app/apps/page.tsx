@@ -70,26 +70,14 @@ export default function AppsPage() {
       <div className="text-center max-w-3xl mx-auto mb-10">
         <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#580D1A]/10 border border-[#580D1A]/20 text-[#580D1A] text-xs font-black uppercase tracking-wider mb-3">
           <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
-          <span>UPAHAR Multi-Panel Web Applications</span>
+          <span>UPAHAR Customer Web App</span>
         </div>
         <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black font-display text-stone-900 tracking-tight">
-          Download &amp; Install All 5 Apps
+          Install UPAHAR App
         </h1>
         <p className="mt-3 text-sm sm:text-base text-stone-600 leading-relaxed font-medium">
-          Install lightweight Progressive Web Apps directly onto your Android, iPhone, or Desktop PC. Each panel features its own dedicated icon, offline support, and 1-tap launcher access without app store downloads.
+          Install our lightweight Progressive Web App directly onto your Android, iPhone, or Desktop PC for fast ordering, offline menu browsing, and 1-tap order tracking without app store downloads.
         </p>
-
-        {/* Batch Download Button */}
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={downloadAllPwaShortcuts}
-            className="btn-maroon-gold px-5 py-3 rounded-2xl text-xs font-black flex items-center gap-2 shadow-md hover:scale-[1.02] transition cursor-pointer"
-          >
-            <FileDown className="w-4 h-4 text-[#DFC17B]" />
-            <span>Download All 5 Windows Shortcuts (.url)</span>
-          </button>
-        </div>
       </div>
 
       {/* Installation Requirement Info Banner */}
@@ -103,8 +91,8 @@ export default function AppsPage() {
         </div>
       </div>
 
-      {/* The 5 Dedicated App Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 mb-14">
+      {/* Customer App Card */}
+      <div className="grid grid-cols-1 max-w-md mx-auto gap-5 mb-14">
         {UPAHAR_PWA_APPS.map((app) => {
           return (
             <div
