@@ -180,16 +180,25 @@ async function runTests() {
     assert.strictEqual(upiRes.status, 200);
     assert.strictEqual(upiRes.data.order.paymentStatus, "VERIFICATION_PENDING");
 
-    // Wrong OTP should be blocked
+    // Unauthenticated delivery update must be blocked (401)
+    const unauthDeliverRes = await req(`/api/orders/${testOrderId}`, {
+      method: "PUT",
+      body: JSON.stringify({ status: "DELIVERED", enteredOtp: testOrderOtp }),
+    });
+    assert.strictEqual(unauthDeliverRes.status, 401);
+
+    // Wrong OTP should be blocked (400)
     const badOtpRes = await req(`/api/orders/${testOrderId}`, {
       method: "PUT",
+      headers: { Authorization: `Bearer ${adminToken}` },
       body: JSON.stringify({ status: "DELIVERED", enteredOtp: "0000" }),
     });
     assert.strictEqual(badOtpRes.status, 400);
 
-    // Correct OTP completes delivery
+    // Correct OTP completes delivery (200)
     const deliverRes = await req(`/api/orders/${testOrderId}`, {
       method: "PUT",
+      headers: { Authorization: `Bearer ${adminToken}` },
       body: JSON.stringify({ status: "DELIVERED", enteredOtp: testOrderOtp }),
     });
     assert.strictEqual(deliverRes.status, 200);

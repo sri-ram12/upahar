@@ -1,11 +1,12 @@
 import { test, expect } from "@playwright/test";
-import { ENV, loginAdminViaApi, ensureTestRiderExists } from "./helpers";
+import { ENV, loginAdminViaApi, loginRiderViaApi, ensureTestRiderExists } from "./helpers";
 
 test.describe("2. Complete Cross-Panel COD Order Lifecycle", () => {
   test("Customer -> Kitchen/Vendor -> Admin -> Rider OTP Delivery -> Verified across all panels", async ({
     browser,
     request,
   }) => {
+    test.setTimeout(120_000);
     const adminToken = await loginAdminViaApi();
     await ensureTestRiderExists(adminToken);
 
@@ -68,7 +69,24 @@ test.describe("2. Complete Cross-Panel COD Order Lifecycle", () => {
       data: { status: "FOOD_READY" },
     });
 
-    // 5. Rider Frontend: Log in and verify order is visible, then complete with OTP
+    // Admin sees the order on /admin/orders (switch to All Orders tab)
+    await vendorPage.goto(`${ENV.ADMIN_URL}/admin/orders`, { waitUntil: "domcontentloaded" });
+    await vendorPage.locator('button:has-text("All Orders")').click({ timeout: 30000 });
+    await expect(vendorPage.locator(`text=${order.orderNumber}`).first()).toBeVisible({ timeout: 15000 });
+
+    // Authenticate as Rider via cached API helper & assign delivery partner
+    const riderLoginData = await loginRiderViaApi();
+    const riderToken = riderLoginData.token;
+    const riderId = riderLoginData.agent.id;
+
+    // Vendor/Admin assigns delivery partner
+    const assignRes = await request.put(`${ENV.BACKEND_URL}/api/orders/${order.id}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+      data: { deliveryAgentId: riderId },
+    });
+    expect(assignRes.status()).toBe(200);
+
+    // 5. Rider Frontend: Log in, verify order is visible, and pick up (OUT_FOR_DELIVERY)
     const riderCtx = await browser.newContext();
     const riderPage = await riderCtx.newPage();
     await riderPage.goto(`${ENV.RIDER_URL}/delivery`, { waitUntil: "domcontentloaded" });
@@ -77,19 +95,24 @@ test.describe("2. Complete Cross-Panel COD Order Lifecycle", () => {
     await riderPage.click('button[type="submit"]');
     await expect(riderPage.locator(`text=${order.orderNumber}`)).toBeVisible({ timeout: 15000 });
 
-    // Unauthenticated rider delivery update must return 401
-    const unauthDelivery = await request.put(`${ENV.BACKEND_URL}/api/orders/${order.id}`, {
-      data: { status: "DELIVERED", enteredOtp: order.deliveryOtp },
+    const pickupRes = await request.put(`${ENV.BACKEND_URL}/api/orders/${order.id}`, {
+      headers: { Authorization: `Bearer ${riderToken}` },
+      data: { status: "OUT_FOR_DELIVERY", deliveryAgentId: riderId },
     });
-    expect(unauthDelivery.status()).toBe(401);
+    expect(pickupRes.status()).toBe(200);
 
-    // Authenticate as Rider via API for OTP verification
-    const riderLoginRes = await request.post(`${ENV.BACKEND_URL}/api/delivery/auth`, {
-      data: { phone: ENV.RIDER_PHONE, pin: ENV.RIDER_PIN },
+    // Customer tracks OUT_FOR_DELIVERY status in real time
+    await expect(customerPage.locator("text=/Out for Delivery|OUT_FOR_DELIVERY|On the Way/i").first()).toBeVisible({
+      timeout: 15000,
     });
-    expect(riderLoginRes.status()).toBe(200);
-    const riderLoginData = await riderLoginRes.json();
-    const riderToken = riderLoginData.token;
+
+    // Unauthenticated rider delivery update must return 401 (use stateless fetch without cookies)
+    const unauthDelivery = await fetch(`${ENV.BACKEND_URL}/api/orders/${order.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "DELIVERED", enteredOtp: order.deliveryOtp }),
+    });
+    expect(unauthDelivery.status).toBe(401);
 
     // Wrong OTP must fail (400)
     const badOtp = await request.put(`${ENV.BACKEND_URL}/api/orders/${order.id}`, {
@@ -108,6 +131,17 @@ test.describe("2. Complete Cross-Panel COD Order Lifecycle", () => {
     // 6. Customer Frontend reflects DELIVERED
     await customerPage.reload({ waitUntil: "domcontentloaded" });
     await expect(customerPage.locator("text=/DELIVERED|Delivered/i").first()).toBeVisible({ timeout: 15000 });
+
+    // 7. Admin verifies final order & PAID payment status on /admin/orders
+    await vendorPage.reload({ waitUntil: "domcontentloaded" });
+    await vendorPage.locator('button:has-text("Completed")').click({ timeout: 15000 });
+    await expect(vendorPage.locator(`text=${order.orderNumber}`).first()).toBeVisible({ timeout: 15000 });
+    const finalRes = await request.get(`${ENV.BACKEND_URL}/api/orders/${order.id}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    const finalData = await finalRes.json();
+    expect(finalData.order.status).toBe("DELIVERED");
+    expect(finalData.order.paymentStatus).toBe("PAID");
 
     await customerCtx.close();
     await vendorCtx.close();

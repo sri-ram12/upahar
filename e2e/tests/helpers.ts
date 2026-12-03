@@ -46,6 +46,7 @@ export function attachErrorCollectors(page: Page): ErrorCollector {
 }
 
 let cachedAdminToken: string | null = null;
+let cachedRiderAuth: { token: string; agent: any } | null = null;
 
 export async function loginAdminViaApi(): Promise<string> {
   if (cachedAdminToken) return cachedAdminToken;
@@ -60,6 +61,21 @@ export async function loginAdminViaApi(): Promise<string> {
   }
   cachedAdminToken = data.token;
   return data.token;
+}
+
+export async function loginRiderViaApi(): Promise<{ token: string; agent: any }> {
+  if (cachedRiderAuth) return cachedRiderAuth;
+  const res = await fetch(`${ENV.BACKEND_URL}/api/delivery/auth`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phone: ENV.RIDER_PHONE, pin: ENV.RIDER_PIN }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.token) {
+    throw new Error(`Rider API login failed: ${data.error || res.status}`);
+  }
+  cachedRiderAuth = { token: data.token, agent: data.agent };
+  return cachedRiderAuth;
 }
 
 export async function ensureTestRiderExists(adminToken: string): Promise<void> {

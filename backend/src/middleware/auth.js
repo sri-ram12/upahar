@@ -39,7 +39,7 @@ function verifyToken(token) {
 }
 
 async function getAdminSession(req) {
-  const token = req.cookies?.[ADMIN_COOKIE_NAME] || getBearerToken(req);
+  const token = getBearerToken(req) || req.cookies?.[ADMIN_COOKIE_NAME];
   if (!token) return null;
 
   const payload = verifyToken(token);
@@ -102,7 +102,7 @@ function clearCustomerAuthCookie(res) {
 
 async function getAuthenticatedCustomer(req) {
   try {
-    const token = req.cookies?.[CUSTOMER_COOKIE_NAME] || getBearerToken(req);
+    const token = getBearerToken(req) || req.cookies?.[CUSTOMER_COOKIE_NAME];
     if (!token) return null;
 
     const payload = verifyToken(token);
@@ -135,7 +135,7 @@ function signDeliveryToken(agent) {
 
 async function getDeliverySession(req) {
   try {
-    const token = req.cookies?.[DELIVERY_COOKIE_NAME] || getBearerToken(req);
+    const token = getBearerToken(req) || req.cookies?.[DELIVERY_COOKIE_NAME];
     if (!token) return null;
 
     const payload = verifyToken(token);
