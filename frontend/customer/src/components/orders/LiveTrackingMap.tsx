@@ -28,6 +28,9 @@ export interface LiveTrackingMapProps {
   customerLng?: number | null;
   riderLat?: number | null;
   riderLng?: number | null;
+  riderHeading?: number | null;
+  riderSpeed?: number | null;
+  riderAccuracy?: number | null;
   riderLocationUpdatedAt?: string | Date | null;
   distanceKm?: number | null;
   riderName?: string | null;
@@ -49,6 +52,7 @@ export default function LiveTrackingMap({
   customerLng,
   riderLat,
   riderLng,
+  riderHeading,
   riderLocationUpdatedAt,
   distanceKm,
   riderName,
@@ -70,7 +74,10 @@ export default function LiveTrackingMap({
   const [mapLoaded, setMapLoaded] = useState(false);
   const [calibratingGps, setCalibratingGps] = useState(false);
   const [gpsCalibratedMsg, setGpsCalibratedMsg] = useState<string | null>(null);
-  const [simulatedProgress, setSimulatedProgress] = useState(0.4);
+  const [routeEtaMinutes, setRouteEtaMinutes] = useState<number | null>(null);
+  const [routeDistKm, setRouteDistKm] = useState<number | null>(null);
+  const prevRiderPosRef = useRef<[number, number] | null>(null);
+  const animFrameRef = useRef<number | null>(null);
 
   // Origin (Upahar Restaurant in Sangivalasa, beside SBI, ANITS College Road)
   const originLat = UPAHAR_COORDINATES.lat;
@@ -111,29 +118,14 @@ export default function LiveTrackingMap({
     }
   }, [customerLat, customerLng, distanceKm, originLat, originLng]);
 
-  // Determine current rider position (live GPS or interpolated along road)
+  // Determine actual live rider position (never fake or simulate in production)
   const hasLiveRiderGps = Boolean(riderLat && riderLng);
-  const activeRiderLat = hasLiveRiderGps
-    ? riderLat!
-    : originLat + (liveDestLat - originLat) * simulatedProgress;
-  const activeRiderLng = hasLiveRiderGps
-    ? riderLng!
-    : originLng + (liveDestLng - originLng) * simulatedProgress;
-
-  // Fallback simulation timer if rider GPS is not broadcasting yet
-  useEffect(() => {
-    if (hasLiveRiderGps) return;
-    if (status !== "OUT_FOR_DELIVERY" && status !== "ARRIVED") return;
-
-    const interval = setInterval(() => {
-      setSimulatedProgress((prev) => {
-        if (prev >= 0.95) return 0.95;
-        return Number((prev + 0.03).toFixed(3));
-      });
-    }, 3000);
-
-    return () => clearInterval(interval);
-  }, [hasLiveRiderGps, status]);
+  const activeRiderLat = hasLiveRiderGps ? riderLat! : originLat;
+  const activeRiderLng = hasLiveRiderGps ? riderLng! : originLng;
+  const isGpsStale =
+    hasLiveRiderGps &&
+    riderLocationUpdatedAt &&
+    Date.now() - new Date(riderLocationUpdatedAt).getTime() > 30_000;
 
   // Handle Customer Live Location Calibration (Both ends live tracking)
   const handleCalibrateCustomerLocation = useCallback(
@@ -315,18 +307,19 @@ export default function LiveTrackingMap({
         customerMarkerRef.current.setLatLng([liveDestLat, liveDestLng]);
       }
 
-      // 3. Live Moving Delivery Rider Marker
+      // 3. Live Moving Delivery Rider Marker (only rendered when real GPS coordinates exist)
+      const headingDeg = typeof riderHeading === "number" && !Number.isNaN(riderHeading) ? riderHeading : 0;
       const riderIcon = L.divIcon({
         className: "custom-leaflet-marker",
         html: `
           <div style="position: relative; display: flex; flex-direction: column; align-items: center; transform: translate(-50%, -50%);">
             <div style="background: #1e1b4b; color: #ffffff; padding: 2px 8px; border-radius: 9999px; font-size: 9px; font-weight: 800; box-shadow: 0 4px 12px rgba(0,0,0,0.25); white-space: nowrap; margin-bottom: 6px; border: 1px solid rgba(255,255,255,0.3); display: flex; align-items: center; gap: 4px;">
-              <span style="display: inline-block; width: 6px; height: 6px; border-radius: 9999px; background: #22c55e;"></span>
-              <span>🛵 ${riderName || "Rider"} • Live</span>
+              <span style="display: inline-block; width: 6px; height: 6px; border-radius: 9999px; background: ${isGpsStale ? "#f59e0b" : "#22c55e"};"></span>
+              <span>🛵 ${riderName || "Rider"} • ${isGpsStale ? "Last Seen" : "Live"}</span>
             </div>
             <div style="position: relative; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center;">
               <div style="position: absolute; inset: -4px; border-radius: 9999px; background: rgba(59,130,246,0.35); animation: ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;"></div>
-              <div style="position: relative; width: 34px; height: 34px; border-radius: 9999px; background: #ffffff; border: 2.5px solid #1e1b4b; box-shadow: 0 4px 15px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center;">
+              <div style="position: relative; width: 34px; height: 34px; border-radius: 9999px; background: #ffffff; border: 2.5px solid #1e1b4b; box-shadow: 0 4px 15px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; transform: rotate(${headingDeg}deg); transition: transform 0.4s ease;">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1e1b4b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="18.5" cy="17.5" r="3.5"/>
                   <circle cx="5.5" cy="17.5" r="3.5"/>
@@ -340,57 +333,80 @@ export default function LiveTrackingMap({
         iconSize: [0, 0],
       });
 
-      if (!riderMarkerRef.current) {
-        riderMarkerRef.current = L.marker([activeRiderLat, activeRiderLng], {
-          icon: riderIcon,
-          zIndexOffset: 300,
-        }).addTo(map);
-      } else {
-        riderMarkerRef.current.setLatLng([activeRiderLat, activeRiderLng]);
+      if (hasLiveRiderGps) {
+        if (!riderMarkerRef.current) {
+          riderMarkerRef.current = L.marker([activeRiderLat, activeRiderLng], {
+            icon: riderIcon,
+            zIndexOffset: 300,
+          }).addTo(map);
+          prevRiderPosRef.current = [activeRiderLat, activeRiderLng];
+        } else {
+          riderMarkerRef.current.setIcon(riderIcon);
+          const fromPos = prevRiderPosRef.current || [activeRiderLat, activeRiderLng];
+          const toPos: [number, number] = [activeRiderLat, activeRiderLng];
+          if (fromPos[0] !== toPos[0] || fromPos[1] !== toPos[1]) {
+            if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+            const startTs = performance.now();
+            const durationMs = 700;
+            const animateMarker = (now: number) => {
+              const t = Math.min(1, (now - startTs) / durationMs);
+              const curLat = fromPos[0] + (toPos[0] - fromPos[0]) * t;
+              const curLng = fromPos[1] + (toPos[1] - fromPos[1]) * t;
+              riderMarkerRef.current?.setLatLng([curLat, curLng]);
+              if (t < 1) {
+                animFrameRef.current = requestAnimationFrame(animateMarker);
+              } else {
+                prevRiderPosRef.current = toPos;
+              }
+            };
+            animFrameRef.current = requestAnimationFrame(animateMarker);
+          }
+        }
+      } else if (riderMarkerRef.current) {
+        map.removeLayer(riderMarkerRef.current);
+        riderMarkerRef.current = null;
       }
 
-      // 4. Road Route Polyline (Source -> Rider -> Destination)
+      // 4. Road Route Polyline via backend cached /api/location/route
+      const routeStartLat = hasLiveRiderGps ? activeRiderLat : originLat;
+      const routeStartLng = hasLiveRiderGps ? activeRiderLng : originLng;
       const fetchDrivingRoute = async () => {
         try {
-          const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${liveDestLng},${liveDestLat}?overview=full&geometries=geojson`;
-          const res = await fetch(osrmUrl);
+          const res = await fetch(
+            `/api/location/route?originLat=${routeStartLat}&originLng=${routeStartLng}&destLat=${liveDestLat}&destLng=${liveDestLng}`
+          );
           const data = await res.json();
 
           let polylineCoords: [number, number][] = [];
-          if (data.routes && data.routes[0]?.geometry?.coordinates) {
-            polylineCoords = data.routes[0].geometry.coordinates.map(
-              ([lng, lat]: [number, number]) => [lat, lng]
-            );
+          if (Array.isArray(data.coordinates) && data.coordinates.length > 1) {
+            polylineCoords = data.coordinates;
+            if (data.etaMinutes) setRouteEtaMinutes(data.etaMinutes);
+            if (data.distanceKm) setRouteDistKm(data.distanceKm);
           } else {
-            // Smooth interpolated waypoint fallback through Sangivalasa & NH-16 corridor
-            const midLat = originLat + (liveDestLat - originLat) * 0.5 + 0.001;
-            const midLng = originLng + (liveDestLng - originLng) * 0.5 - 0.001;
             polylineCoords = [
-              [originLat, originLng],
-              [midLat, midLng],
+              [routeStartLat, routeStartLng],
               [liveDestLat, liveDestLng],
             ];
           }
 
           if (routePolylineRef.current) {
-            map.removeLayer(routePolylineRef.current);
+            routePolylineRef.current.setLatLngs(polylineCoords);
+          } else {
+            routePolylineRef.current = L.polyline(polylineCoords, {
+              color: "#18181b",
+              weight: 5,
+              opacity: 0.9,
+              lineCap: "round",
+              lineJoin: "round",
+            }).addTo(map);
           }
 
-          routePolylineRef.current = L.polyline(polylineCoords, {
-            color: "#18181b",
-            weight: 5,
-            opacity: 0.9,
-            lineCap: "round",
-            lineJoin: "round",
-          }).addTo(map);
-
-          // Fit route bounds with padding so everything is nicely centered
           const bounds = L.latLngBounds([
             [originLat, originLng],
-            [activeRiderLat, activeRiderLng],
+            ...(hasLiveRiderGps ? ([[activeRiderLat, activeRiderLng]] as [number, number][]) : []),
             [liveDestLat, liveDestLng],
           ]);
-          map.fitBounds(bounds, { padding: [50, 50] });
+          map.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
         } catch {
           // Direct fallback line
           if (routePolylineRef.current) {
@@ -422,6 +438,9 @@ export default function LiveTrackingMap({
     liveDestLng,
     activeRiderLat,
     activeRiderLng,
+    hasLiveRiderGps,
+    riderHeading,
+    isGpsStale,
     riderName,
     deliveryAddress,
     locality,
@@ -581,10 +600,14 @@ export default function LiveTrackingMap({
                 </span>
               </div>
               <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
-                {status === "OUT_FOR_DELIVERY"
-                  ? `~${estimatedTime || "10-15 mins"} away • Dropping at your doorstep`
-                  : status === "ARRIVED"
+                {status === "ARRIVED"
                   ? "🎉 Rider has arrived! Please collect your food."
+                  : status === "OUT_FOR_DELIVERY"
+                  ? hasLiveRiderGps
+                    ? isGpsStale
+                      ? `GPS signal delayed • Last updated ${new Date(riderLocationUpdatedAt!).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+                      : `~${routeEtaMinutes ?? estimatedTime ?? "10-15"} mins (${routeDistKm ?? liveDistanceKm} km) away • Live GPS`
+                    : "Waiting for rider's live GPS signal..."
                   : "Kitchen is preparing fresh food • Rider ready for pickup"}
               </p>
             </div>

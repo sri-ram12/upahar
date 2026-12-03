@@ -19,6 +19,7 @@ const deliveryRoutes = require("./routes/deliveryRoutes");
 const restaurantRoutes = require("./routes/restaurantRoutes");
 const uploadRoutes = require("./routes/uploadRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
+const locationRoutes = require("./routes/locationRoutes");
 
 const app = express();
 const server = http.createServer(app);
@@ -89,6 +90,7 @@ app.use("/api/categories", categoryRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/delivery", deliveryRoutes);
 app.use("/api/payments", paymentRoutes);
+app.use("/api/location", locationRoutes);
 app.use("/api", restaurantRoutes);
 app.use("/api", uploadRoutes);
 

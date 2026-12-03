@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -41,6 +42,15 @@ import {
 
 const RECENT_ORDERS_KEY = "upahar_recent_orders_v1";
 
+const LocationPickerMap = dynamic(() => import("@/components/checkout/LocationPickerMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-56 rounded-2xl bg-stone-100 border border-brand-border flex items-center justify-center text-xs font-bold text-stone-500">
+      Loading Interactive Map...
+    </div>
+  ),
+});
+
 export default function CheckoutPage() {
   const router = useRouter();
   const { items, subtotal, specialNotes, clearCart, hasUnavailableItems, removeUnavailableItems, syncCartWithMenu } = useCart();
@@ -60,6 +70,9 @@ export default function CheckoutPage() {
     TAGARAPUVALASA_LOCALITIES[0]
   );
   const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [houseNo, setHouseNo] = useState("");
+  const [floor, setFloor] = useState("");
+  const [buildingName, setBuildingName] = useState("");
   const [landmark, setLandmark] = useState("");
 
   // Save Address State
@@ -385,11 +398,20 @@ export default function CheckoutPage() {
     setIsSubmitting(true);
 
     try {
+      const structuredPrefix = [
+        houseNo.trim() ? `House/Flat: ${houseNo.trim()}` : "",
+        floor.trim() ? `Floor: ${floor.trim()}` : "",
+        buildingName.trim() ? `Building: ${buildingName.trim()}` : "",
+      ]
+        .filter(Boolean)
+        .join(", ");
+      const fullAddressText = [structuredPrefix, deliveryAddress.trim()].filter(Boolean).join(", ");
+
       // Save new address if user checked "Save address"
-      if (customer && orderType === "DELIVERY" && saveAddressChecked && deliveryAddress.trim()) {
+      if (customer && orderType === "DELIVERY" && saveAddressChecked && fullAddressText) {
         await saveAddress({
           label: addressLabel || "Saved",
-          address: deliveryAddress.trim(),
+          address: fullAddressText,
           landmark: landmark.trim() || undefined,
           locality: selectedLocality.name,
           lat: gpsCoords?.lat ?? selectedLocality.lat,
@@ -407,7 +429,7 @@ export default function CheckoutPage() {
         orderType,
         deliveryAddress:
           orderType === "DELIVERY"
-            ? `${deliveryAddress.trim()}, ${selectedLocality.name}, ${selectedLocality.area}`
+            ? `${fullAddressText}, ${selectedLocality.name}, ${selectedLocality.area}`
             : "Self-Pickup at Upahar Restaurant Counter, Sangivalasa",
         landmark: landmark.trim() || null,
         locality: selectedLocality.name,
@@ -418,6 +440,7 @@ export default function CheckoutPage() {
         paymentMethod,
         couponCode: appliedCoupon?.code || null,
         upiTransactionId: paymentMethod === "UPI" && upiTransactionId.trim() ? upiTransactionId.trim() : null,
+        idempotencyKey: `chk_${cleanPhone}_${Math.round(grandTotal)}_${Math.floor(Date.now() / 10000)}`,
         items: items.map((it) => ({
           foodItemId: it.foodItem.id,
           name: it.foodItem.name,
@@ -846,6 +869,64 @@ export default function CheckoutPage() {
                   </div>
                 )}
 
+                {/* Interactive Pin-Drop Map */}
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-bold text-stone-600 block">
+                    Pin Exact Doorstep Location (Drag pin or search address):
+                  </span>
+                  <LocationPickerMap
+                    lat={gpsCoords?.lat ?? selectedLocality.lat}
+                    lng={gpsCoords?.lng ?? selectedLocality.lng}
+                    onChange={({ lat: newLat, lng: newLng, address }) => {
+                      setGpsCoords({ lat: newLat, lng: newLng });
+                      setGpsError(null);
+                      if (address && !deliveryAddress.trim()) {
+                        setDeliveryAddress(address);
+                      }
+                    }}
+                  />
+                </div>
+
+                {/* Structured House / Floor / Building Inputs */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                      House / Flat / Room No.
+                    </label>
+                    <input
+                      type="text"
+                      value={houseNo}
+                      onChange={(e) => setHouseNo(e.target.value)}
+                      placeholder="e.g. Flat 204 / Room 12"
+                      className="w-full text-xs p-2.5 rounded-xl border border-brand-border bg-brand-cream focus:outline-none focus:ring-1 focus:ring-brand-700 text-stone-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                      Floor
+                    </label>
+                    <input
+                      type="text"
+                      value={floor}
+                      onChange={(e) => setFloor(e.target.value)}
+                      placeholder="e.g. 2nd Floor"
+                      className="w-full text-xs p-2.5 rounded-xl border border-brand-border bg-brand-cream focus:outline-none focus:ring-1 focus:ring-brand-700 text-stone-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                      Apartment / Building Name
+                    </label>
+                    <input
+                      type="text"
+                      value={buildingName}
+                      onChange={(e) => setBuildingName(e.target.value)}
+                      placeholder="e.g. Sri Sai Residency"
+                      className="w-full text-xs p-2.5 rounded-xl border border-brand-border bg-brand-cream focus:outline-none focus:ring-1 focus:ring-brand-700 text-stone-800"
+                    />
+                  </div>
+                </div>
+
                 <div>
                   <label className="block text-[11px] font-bold text-stone-600 mb-1">
                     Select Your Area / Landmark Zone *
@@ -911,7 +992,7 @@ export default function CheckoutPage() {
 
                     {saveAddressChecked && (
                       <div className="flex items-center space-x-1">
-                        {["Hostel", "Home", "Work"].map((lbl) => (
+                        {["Home", "Work", "Hostel", "Other"].map((lbl) => (
                           <button
                             key={lbl}
                             type="button"
@@ -1224,6 +1305,22 @@ export default function CheckoutPage() {
                   </span>
                 </div>
               </div>
+
+              {orderType === "DELIVERY" && (
+                <div className="p-3 rounded-2xl bg-brand-cream border border-brand-border text-[11px] space-y-1">
+                  <span className="font-extrabold text-brand-700 uppercase tracking-wider text-[10px] block">
+                    Confirm Delivery Destination
+                  </span>
+                  <p className="font-semibold text-brand-950 leading-snug">
+                    {[houseNo, floor, buildingName, deliveryAddress].filter(Boolean).join(", ") ||
+                      `${selectedLocality.name} (Enter street/room address)`}
+                  </p>
+                  <span className="text-[10px] font-mono text-stone-500 block">
+                    Pin: {(gpsCoords?.lat ?? selectedLocality.lat).toFixed(5)},{" "}
+                    {(gpsCoords?.lng ?? selectedLocality.lng).toFixed(5)} • ~{activeDistance} km
+                  </span>
+                </div>
+              )}
 
               {/* Hygiene Guarantee */}
               <div className="p-3 rounded-2xl bg-[#EBF3E8] text-[#2D5A27] text-[11px] font-bold flex items-center space-x-2">

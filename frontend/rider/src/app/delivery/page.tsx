@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -27,6 +28,11 @@ import { Order, DeliveryAgent, RestaurantSetting } from "@/types";
 import { useRealtimeEvents } from "@/hooks/useRealtimeEvents";
 import PaymentQRCard from "@/components/payment/PaymentQRCard";
 import { usePwa } from "@/components/pwa/PwaRegister";
+
+const RiderNavigationMap = dynamic(
+  () => import("@/components/delivery/RiderNavigationMap"),
+  { ssr: false }
+);
 import {
   sendPwaNotification,
   playNotificationTone,
@@ -304,18 +310,40 @@ export default function DeliveryPartnerPage() {
     return () => clearInterval(interval);
   }, [rider?.id]);
 
-  // Active transit order IDs key ensures GPS watcher starts cleanly as soon as any run becomes OUT_FOR_DELIVERY
+  const [isOffline, setIsOffline] = useState(false);
+  const [riderGps, setRiderGps] = useState<{
+    lat: number;
+    lng: number;
+    accuracy: number | null;
+    heading: number | null;
+    speed: number | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setIsOffline(!navigator.onLine);
+    const goOnline = () => setIsOffline(false);
+    const goOffline = () => setIsOffline(true);
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", goOffline);
+    return () => {
+      window.removeEventListener("online", goOnline);
+      window.removeEventListener("offline", goOffline);
+    };
+  }, []);
+
+  // Track active assigned deliveries (starts from assignment/pickup until DELIVERED)
   const activeTransitRunIdsKey = orders
     .filter(
       (o) =>
         Boolean(rider) &&
         o.deliveryAgentId === rider?.id &&
-        (o.status === "OUT_FOR_DELIVERY" || o.status === "ARRIVED")
+        ["CONFIRMED", "PREPARING", "FOOD_READY", "OUT_FOR_DELIVERY", "ARRIVED"].includes(o.status)
     )
     .map((o) => o.id)
     .join(",");
 
-  // Live GPS Broadcasting to Customer Map when active transit runs exist (throttled every ~3.5s)
+  // Live Adaptive GPS Broadcasting (3s when moving, 9s when stationary)
   useEffect(() => {
     if (!rider || !gpsTrackingActive || typeof navigator === "undefined" || !navigator.geolocation) {
       if (gpsWatchRef.current !== null && typeof navigator !== "undefined" && navigator.geolocation) {
@@ -331,11 +359,21 @@ export default function DeliveryPartnerPage() {
     gpsWatchRef.current = navigator.geolocation.watchPosition(
       (pos) => {
         setGpsError(null);
+        const { latitude, longitude, accuracy, heading, speed } = pos.coords;
+        setRiderGps({
+          lat: latitude,
+          lng: longitude,
+          accuracy: accuracy ?? null,
+          heading: heading ?? null,
+          speed: speed ?? null,
+        });
+
+        const isMoving = typeof speed === "number" && speed > 1.0;
+        const adaptiveIntervalMs = isMoving ? 3000 : 9000;
         const now = Date.now();
-        if (now - lastGpsSentAtRef.current < 3500) return;
+        if (now - lastGpsSentAtRef.current < adaptiveIntervalMs) return;
         lastGpsSentAtRef.current = now;
 
-        const { latitude, longitude } = pos.coords;
         setLastGpsPing({
           lat: Number(latitude.toFixed(5)),
           lng: Number(longitude.toFixed(5)),
@@ -354,6 +392,10 @@ export default function DeliveryPartnerPage() {
               action: "UPDATE_RIDER_LOCATION",
               riderLat: latitude,
               riderLng: longitude,
+              riderAccuracy: accuracy ?? null,
+              riderHeading: heading ?? null,
+              riderSpeed: speed ?? null,
+              clientTimestamp: new Date().toISOString(),
             }),
           }).catch(() => {});
         });
@@ -1066,6 +1108,34 @@ export default function DeliveryPartnerPage() {
                   </div>
                   <span className="text-base font-black font-display">₹{order.totalAmount}</span>
                 </div>
+
+                {/* Dedicated Rider Navigation Map for Assigned Active Runs */}
+                {order.deliveryAgentId === rider?.id &&
+                  ["CONFIRMED", "PREPARING", "FOOD_READY", "OUT_FOR_DELIVERY", "ARRIVED"].includes(
+                    order.status
+                  ) && (
+                    <RiderNavigationMap
+                      riderLat={riderGps?.lat ?? order.riderLat ?? null}
+                      riderLng={riderGps?.lng ?? order.riderLng ?? null}
+                      riderHeading={riderGps?.heading ?? null}
+                      riderAccuracy={riderGps?.accuracy ?? null}
+                      destLat={isOut || isArrived ? order.lat || 17.9254 : 17.9254}
+                      destLng={isOut || isArrived ? order.lng || 83.4246 : 83.4246}
+                      destLabel={
+                        isOut || isArrived
+                          ? order.deliveryAddress || order.locality || "Customer Doorstep"
+                          : "UPAHAR Kitchen Pickup"
+                      }
+                      stageLabel={
+                        isArrived
+                          ? "Stage 6: Reached Customer"
+                          : isOut
+                          ? "Stage 4: Going to Customer"
+                          : "Stage 2: Going to Restaurant"
+                      }
+                      isOffline={isOffline}
+                    />
+                  )}
 
                 {/* Action Stage Buttons */}
                 <div className="space-y-2 pt-2">

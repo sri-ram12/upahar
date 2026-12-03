@@ -170,7 +170,10 @@ export default function OrderTrackingPage({ params }: PageProps) {
                 ...prev,
                 riderLat: payload.riderLat,
                 riderLng: payload.riderLng,
-                riderLocationUpdatedAt: new Date().toISOString(),
+                riderHeading: payload.riderHeading ?? prev.riderHeading,
+                riderSpeed: payload.riderSpeed ?? prev.riderSpeed,
+                riderAccuracy: payload.riderAccuracy ?? prev.riderAccuracy,
+                riderLocationUpdatedAt: payload.riderLocationUpdatedAt || new Date().toISOString(),
               }
             : prev
         );
@@ -553,6 +556,7 @@ export default function OrderTrackingPage({ params }: PageProps) {
                   customerLng={order.lng}
                   riderLat={order.riderLat}
                   riderLng={order.riderLng}
+                  riderHeading={order.riderHeading}
                   riderLocationUpdatedAt={order.riderLocationUpdatedAt}
                   distanceKm={order.distanceKm}
                   riderName={order.deliveryAgent?.name}

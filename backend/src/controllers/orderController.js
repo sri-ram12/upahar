@@ -553,8 +553,14 @@ async function getOrderById(req, res) {
       }
     }
 
+    const isTerminal = ["DELIVERED", "CANCELLED", "DELIVERY_FAILED"].includes(order.status);
+    const sanitizedOrder =
+      !adminSession && isTerminal
+        ? { ...order, riderLat: null, riderLng: null, riderAccuracy: null, riderHeading: null, riderSpeed: null }
+        : order;
+
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
-    return res.json({ order });
+    return res.json({ order: sanitizedOrder });
   } catch (error) {
     console.error("Error fetching order:", error);
     return res.status(500).json({ error: "Failed to fetch order details" });
@@ -738,23 +744,58 @@ async function updateOrder(req, res) {
       if (deliverySession && !adminSession && existing.deliveryAgentId && existing.deliveryAgentId !== deliverySession.id) {
         return res.status(403).json({ error: "Forbidden: Order is assigned to another delivery partner." });
       }
+      if (["DELIVERED", "CANCELLED", "DELIVERY_FAILED"].includes(existing.status)) {
+        return res.status(400).json({ error: "Delivery tracking has stopped because this order is no longer active." });
+      }
+
+      const latNum = Number(riderLat);
+      const lngNum = Number(riderLng);
+      if (Number.isNaN(latNum) || Number.isNaN(lngNum) || Math.abs(latNum) > 90 || Math.abs(lngNum) > 180) {
+        return res.status(400).json({ error: "Invalid GPS coordinates." });
+      }
+
+      if (body.clientTimestamp && existing.riderLocationUpdatedAt) {
+        const clientTime = new Date(body.clientTimestamp).getTime();
+        if (!Number.isNaN(clientTime) && clientTime < new Date(existing.riderLocationUpdatedAt).getTime()) {
+          return res.json({ success: true, ignoredOutOfOrder: true });
+        }
+      }
+
+      const accuracyNum = body.riderAccuracy !== undefined && body.riderAccuracy !== null ? Number(body.riderAccuracy) : null;
+      const headingNum = body.riderHeading !== undefined && body.riderHeading !== null ? Number(body.riderHeading) : null;
+      const speedNum = body.riderSpeed !== undefined && body.riderSpeed !== null ? Number(body.riderSpeed) : null;
+
       const locUpdated = await prisma.order.update({
         where: { id: existing.id },
         data: {
-          riderLat: Number(riderLat),
-          riderLng: Number(riderLng),
+          riderLat: latNum,
+          riderLng: lngNum,
+          ...(accuracyNum !== null && !Number.isNaN(accuracyNum) && { riderAccuracy: accuracyNum }),
+          ...(headingNum !== null && !Number.isNaN(headingNum) && { riderHeading: headingNum }),
+          ...(speedNum !== null && !Number.isNaN(speedNum) && { riderSpeed: speedNum }),
           riderLocationUpdatedAt: new Date(),
         },
       });
+
+      const nearDestination =
+        existing.status === "OUT_FOR_DELIVERY" &&
+        existing.lat &&
+        existing.lng &&
+        calculateDistanceKm(latNum, lngNum, existing.lat, existing.lng) <= 0.08;
 
       broadcastRealtimeEvent("RIDER_LOCATION_UPDATED", {
         orderId: locUpdated.id,
         orderNumber: locUpdated.orderNumber,
         riderLat: locUpdated.riderLat,
         riderLng: locUpdated.riderLng,
+        riderAccuracy: locUpdated.riderAccuracy,
+        riderHeading: locUpdated.riderHeading,
+        riderSpeed: locUpdated.riderSpeed,
+        riderLocationUpdatedAt: locUpdated.riderLocationUpdatedAt,
+        nearDestination: Boolean(nearDestination),
       });
 
-      return res.json({ success: true });
+      return res.json({ success: true, nearDestination: Boolean(nearDestination) });
     }
 
     if (action === "UPDATE_CUSTOMER_LOCATION" && body.customerLat !== undefined && body.customerLng !== undefined) {
@@ -866,6 +907,13 @@ async function updateOrder(req, res) {
       }
     }
 
+    if (status === "OUT_FOR_DELIVERY" && !existing.pickedUpAt) {
+      updateData.pickedUpAt = new Date();
+    }
+    if (status === "ARRIVED" && !existing.arrivedAt) {
+      updateData.arrivedAt = new Date();
+    }
+
     if (status === "DELIVERED") {
       updateData.deliveredAt = new Date();
       updateData.paymentCollectedAt = new Date();
@@ -956,6 +1004,13 @@ async function updateOrder(req, res) {
           totalEarnings: activeAgent.totalEarnings,
         });
       }
+    }
+
+    if (status === "OUT_FOR_DELIVERY" && !existing.pickedUpAt) {
+      updateData.pickedUpAt = new Date();
+    }
+    if (status === "ARRIVED" && !existing.arrivedAt) {
+      updateData.arrivedAt = new Date();
     }
 
     if (status === "DELIVERED") {

@@ -259,7 +259,13 @@ model Order {
   deliveryAgent           DeliveryAgent? @relation(fields: [deliveryAgentId], references: [id], onDelete: SetNull)
   riderLat                Float?
   riderLng                Float?
+  riderAccuracy           Float?
+  riderHeading            Float?
+  riderSpeed              Float?
   riderLocationUpdatedAt  DateTime?
+  pickedUpAt              DateTime?
+  arrivedAt               DateTime?
+  routeEtaMinutes         Int?
   estimatedTime           String?        @default("20-25 mins")
   rejectionReason         String?
   cancelledBy             String?
@@ -276,6 +282,9 @@ model Order {
   updatedAt               DateTime       @updatedAt
   items                   OrderItem[]
   transactions            PaymentTransaction[]
+
+  @@index([deliveryAgentId, status])
+  @@index([status, createdAt])
 }
 
 model PaymentTransaction {

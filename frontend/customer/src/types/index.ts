@@ -219,6 +219,9 @@ export interface Order {
   deliveryAgent?: DeliveryAgent | null;
   riderLat?: number | null;
   riderLng?: number | null;
+  riderHeading?: number | null;
+  riderSpeed?: number | null;
+  riderAccuracy?: number | null;
   riderLocationUpdatedAt?: string | Date | null;
   estimatedTime?: string | null;
   rejectionReason?: string | null;
