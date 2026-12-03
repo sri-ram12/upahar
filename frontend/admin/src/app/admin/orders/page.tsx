@@ -437,6 +437,53 @@ export default function AdminOrdersPage() {
         </button>
       </div>
 
+      {/* 13% Platform / 87% Owner Settlement Tally */}
+      {(() => {
+        const deliveredTotal = deliveredOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+        const todayDeliveredTotal = deliveredOrders
+          .filter((o) => new Date(o.createdAt) >= todayStart)
+          .reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+        const activeTabTotal = filteredOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white rounded-2xl p-4 border border-[#EADBCE] shadow-xs">
+            <div className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200">
+              <span className="text-[10px] uppercase font-bold text-stone-500 block">
+                Delivered Total ({deliveredOrders.length} orders)
+              </span>
+              <span className="text-lg font-black text-[#2B070E]">₹{deliveredTotal.toFixed(2)}</span>
+              <span className="text-[10px] text-stone-500 font-semibold block">
+                Today: ₹{todayDeliveredTotal.toFixed(2)} • Current Tab: ₹{activeTabTotal.toFixed(2)}
+              </span>
+            </div>
+            <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200">
+              <span className="text-[10px] uppercase font-bold text-amber-800 block">
+                Your 13% Share (Delivered)
+              </span>
+              <span className="text-lg font-black text-amber-950">
+                ₹{(deliveredTotal * 0.13).toFixed(2)}
+              </span>
+              <span className="text-[10px] text-amber-800 font-semibold block">
+                Today: ₹{(todayDeliveredTotal * 0.13).toFixed(2)} • Tab: ₹{(activeTabTotal * 0.13).toFixed(2)}
+              </span>
+            </div>
+            <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200">
+              <span className="text-[10px] uppercase font-bold text-emerald-800 block">
+                Owner 87% Payout (Delivered)
+              </span>
+              <span className="text-lg font-black text-emerald-950">
+                ₹{(deliveredTotal * 0.87).toFixed(2)}
+              </span>
+              <span className="text-[10px] text-emerald-800 font-semibold block">
+                Today: ₹{(todayDeliveredTotal * 0.87).toFixed(2)} • Tab: ₹{(activeTabTotal * 0.87).toFixed(2)}
+              </span>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Orders Grid */}
       {loading ? (
         <div className="p-12 flex items-center justify-center min-h-[40vh]">
@@ -614,9 +661,17 @@ export default function AdminOrdersPage() {
                             );
                           })()}
                         </div>
-                        <span className="text-sm font-black text-[#580D1A] font-display">
-                          ₹{order.totalAmount}
-                        </span>
+                        <div className="text-right">
+                          <span className="text-sm font-black text-[#580D1A] font-display block">
+                            ₹{order.totalAmount}
+                          </span>
+                          <span className="text-[10px] font-bold text-amber-800 block">
+                            13%: ₹{(Number(order.totalAmount || 0) * 0.13).toFixed(2)}
+                          </span>
+                          <span className="text-[10px] font-bold text-emerald-800 block">
+                            87%: ₹{(Number(order.totalAmount || 0) * 0.87).toFixed(2)}
+                          </span>
+                        </div>
                       </div>
 
                       {/* Verify Paytm QR / UPI Payment */}

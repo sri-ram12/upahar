@@ -122,7 +122,7 @@ async function getOrders(req, res) {
           _sum: { totalAmount: true },
         }),
         prisma.order.aggregate({
-          where: { status: "DELIVERED", paymentMethod: { in: ["UPI", "QR_ON_DELIVERY"] } },
+          where: { status: "DELIVERED", paymentMethod: { in: ["UPI", "QR_ON_DELIVERY", "ONLINE"] } },
           _sum: { totalAmount: true },
         }),
         prisma.order.aggregate({
@@ -133,12 +133,19 @@ async function getOrders(req, res) {
         prisma.order.count(),
       ]);
 
+    const totalRevenue = allDelivered._sum.totalAmount || 0;
+    const todayRevenue = todayDelivered._sum.totalAmount || 0;
+
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
     return res.json({
       orders,
       stats: {
-        totalRevenue: allDelivered._sum.totalAmount || 0,
-        todayRevenue: todayDelivered._sum.totalAmount || 0,
+        totalRevenue,
+        todayRevenue,
+        platformShare13Percent: Math.round(totalRevenue * 0.13 * 100) / 100,
+        ownerPayout87Percent: Math.round(totalRevenue * 0.87 * 100) / 100,
+        todayPlatformShare13Percent: Math.round(todayRevenue * 0.13 * 100) / 100,
+        todayOwnerPayout87Percent: Math.round(todayRevenue * 0.87 * 100) / 100,
         totalDeliveredCount: allDelivered._count.id || 0,
         todayDeliveredCount: todayDelivered._count.id || 0,
         codRevenue: codDelivered._sum.totalAmount || 0,

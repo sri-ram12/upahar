@@ -365,13 +365,31 @@ export default function AdminDashboardPage() {
             ₹{todayRevenue} Generated Today
           </span>
           {orderStats && (
-            <div className="pt-1 flex items-center justify-between text-[10px] text-stone-500 font-semibold border-t border-[#F4EFE6]">
-              <span>COD: ₹{orderStats.codRevenue}</span>
-              <span>UPI QR: ₹{orderStats.upiRevenue}</span>
-              {orderStats.avgRating && (
-                <span className="text-amber-600 font-black">★ {orderStats.avgRating}/5</span>
-              )}
-            </div>
+            <>
+              <div className="pt-1 flex items-center justify-between text-[10px] text-stone-500 font-semibold border-t border-[#F4EFE6]">
+                <span>COD: ₹{orderStats.codRevenue}</span>
+                <span>UPI QR: ₹{orderStats.upiRevenue}</span>
+                {orderStats.avgRating && (
+                  <span className="text-amber-600 font-black">★ {orderStats.avgRating}/5</span>
+                )}
+              </div>
+              <div className="pt-1.5 grid grid-cols-2 gap-1.5 text-[10px] border-t border-[#F4EFE6]">
+                <div className="px-2 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 font-bold">
+                  <span className="block text-[9px] uppercase text-amber-700">Your 13% Share</span>
+                  <span>₹{(orderStats.platformShare13Percent ?? Number((totalRevenue * 0.13).toFixed(2)))}</span>
+                  <span className="block text-[9px] font-semibold text-amber-700">
+                    Today: ₹{(orderStats.todayPlatformShare13Percent ?? Number((todayRevenue * 0.13).toFixed(2)))}
+                  </span>
+                </div>
+                <div className="px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold">
+                  <span className="block text-[9px] uppercase text-emerald-700">Owner 87% Payout</span>
+                  <span>₹{(orderStats.ownerPayout87Percent ?? Number((totalRevenue * 0.87).toFixed(2)))}</span>
+                  <span className="block text-[9px] font-semibold text-emerald-700">
+                    Today: ₹{(orderStats.todayOwnerPayout87Percent ?? Number((todayRevenue * 0.87).toFixed(2)))}
+                  </span>
+                </div>
+              </div>
+            </>
           )}
         </div>
 
