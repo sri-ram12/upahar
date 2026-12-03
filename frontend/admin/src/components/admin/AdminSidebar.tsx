@@ -20,6 +20,7 @@ import {
   Bike,
   Globe,
   Download,
+  Calendar,
 } from "lucide-react";
 import { usePwa } from "@/components/pwa/PwaRegister";
 
@@ -33,6 +34,7 @@ export default function AdminSidebar() {
     { name: "Overview", href: "/admin", icon: LayoutDashboard },
     { name: "4 Sub-Websites", href: "/admin/websites", icon: Globe, badge: "4 Sites" },
     { name: "Live Orders", href: "/admin/orders", icon: ShoppingBag, badge: "Live" },
+    { name: "Order History (1 Yr)", href: "/admin/orders?tab=history", icon: Calendar },
     { name: "Delivery Agents", href: "/admin/delivery-agents", icon: Bike },
     { name: "Menu Dishes", href: "/admin/menu", icon: UtensilsCrossed },
     { name: "Categories", href: "/admin/categories", icon: FolderTree },

@@ -1101,23 +1101,20 @@ async function getOrderHistory(req, res) {
       return res.status(401).json({ error: "Unauthorized: Admin session required" });
     }
 
-    const dateParam = req.query.date ? String(req.query.date).trim() : new Date().toISOString().slice(0, 10);
-    const parsedDate = new Date(`${dateParam}T00:00:00`);
-    if (Number.isNaN(parsedDate.getTime())) {
+    const dateParam = req.query.date ? String(req.query.date).trim() : new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+    const dayStart = new Date(`${dateParam}T00:00:00+05:30`);
+    if (Number.isNaN(dayStart.getTime())) {
       return res.status(400).json({ error: "Invalid date format. Use YYYY-MM-DD." });
     }
 
     const oneYearAgo = new Date();
     oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
     oneYearAgo.setHours(0, 0, 0, 0);
-    if (parsedDate < oneYearAgo) {
+    if (dayStart < oneYearAgo) {
       return res.status(400).json({ error: "History is available for up to 1 year." });
     }
 
-    const dayStart = new Date(parsedDate);
-    dayStart.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(parsedDate);
-    dayEnd.setHours(23, 59, 59, 999);
+    const dayEnd = new Date(`${dateParam}T23:59:59.999+05:30`);
 
     const historyOrders = await prisma.order.findMany({
       where: {

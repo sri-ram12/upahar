@@ -69,6 +69,10 @@ export default function AdminOrdersPage() {
     if (typeof window !== "undefined") {
       const todayKey = new Date().toISOString().slice(0, 10);
       setExcelSavedToday(localStorage.getItem(`upahar_excel_saved_${todayKey}`) === "1");
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("tab") === "history") {
+        setActiveTab("HISTORY");
+      }
     }
   }, []);
 
@@ -609,7 +613,7 @@ export default function AdminOrdersPage() {
       )}
 
       {/* Tabs / Pipeline Filter */}
-      <div className="flex items-center space-x-2 overflow-x-auto pb-2 border-b border-[#EADBCE]">
+      <div className="flex flex-wrap items-center gap-2 pb-2 border-b border-[#EADBCE]">
         <button
           onClick={() => setActiveTab("PENDING")}
           className={`px-4 py-2 rounded-xl text-xs font-black transition flex items-center space-x-2 ${
