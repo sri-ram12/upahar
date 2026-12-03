@@ -26,6 +26,8 @@ import {
   Trash2,
   Lock,
   Calendar,
+  LayoutGrid,
+  List,
 } from "lucide-react";
 import { Order, DeliveryAgent } from "@/types";
 import { useRealtimeEvents } from "@/hooks/useRealtimeEvents";
@@ -61,6 +63,7 @@ export default function AdminOrdersPage() {
   const [realtimeToast, setRealtimeToast] = useState<{ title: string; subtitle: string } | null>(null);
   const [excelSavedToday, setExcelSavedToday] = useState(false);
   const [clearingToday, setClearingToday] = useState(false);
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
 
   const prevPendingCountRef = useRef(0);
 
@@ -72,6 +75,10 @@ export default function AdminOrdersPage() {
       const params = new URLSearchParams(window.location.search);
       if (params.get("tab") === "history") {
         setActiveTab("HISTORY");
+      }
+      const savedView = localStorage.getItem("upahar_admin_orders_view");
+      if (savedView === "list" || savedView === "grid") {
+        setViewMode(savedView);
       }
     }
   }, []);
@@ -698,6 +705,42 @@ export default function AdminOrdersPage() {
           <Calendar className="w-3.5 h-3.5" />
           <span>History (1 Yr)</span>
         </button>
+
+        {/* Grid / List View Switcher */}
+        <div className="ml-auto flex items-center bg-white border border-[#EADBCE] rounded-xl p-0.5 shadow-xs">
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode("grid");
+              localStorage.setItem("upahar_admin_orders_view", "grid");
+            }}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1 transition cursor-pointer ${
+              viewMode === "grid"
+                ? "bg-[#580D1A] text-white"
+                : "text-stone-600 hover:bg-[#F4EFE6]"
+            }`}
+            title="Grid View"
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span>Grid</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode("list");
+              localStorage.setItem("upahar_admin_orders_view", "list");
+            }}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1 transition cursor-pointer ${
+              viewMode === "list"
+                ? "bg-[#580D1A] text-white"
+                : "text-stone-600 hover:bg-[#F4EFE6]"
+            }`}
+            title="Compact List View"
+          >
+            <List className="w-3.5 h-3.5" />
+            <span>List</span>
+          </button>
+        </div>
       </div>
 
       {/* 13% Platform / 87% Owner Settlement Tally */}
@@ -846,6 +889,37 @@ export default function AdminOrdersPage() {
                 <div className="py-10 text-center text-xs font-bold text-stone-400">
                   No orders found for {historyDate}.
                 </div>
+              ) : viewMode === "grid" ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {historyOrders.map((h) => {
+                    const amt = Number(h.totalAmount || 0);
+                    return (
+                      <div
+                        key={h.id}
+                        className="p-3.5 rounded-2xl border border-[#EADBCE] bg-[#FAF7F2]/60 space-y-1.5 text-xs"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-black text-[#580D1A]">#{h.orderNumber}</span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-200 text-stone-700">
+                            {h.status}
+                          </span>
+                        </div>
+                        <div className="font-bold text-[#2B070E]">
+                          {h.customerName} • <span className="font-mono text-stone-600">{h.customerPhone}</span>
+                        </div>
+                        <div className="text-[11px] text-stone-500">
+                          {new Date(h.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} •{" "}
+                          {h.paymentMethod} ({h.paymentStatus})
+                        </div>
+                        <div className="pt-1 border-t border-[#EADBCE] flex items-center justify-between font-bold">
+                          <span className="text-[#2B070E]">₹{amt.toFixed(2)}</span>
+                          <span className="text-amber-800">13%: ₹{(amt * 0.13).toFixed(2)}</span>
+                          <span className="text-emerald-800">87%: ₹{(amt * 0.87).toFixed(2)}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
@@ -911,6 +985,91 @@ export default function AdminOrdersPage() {
           <p className="text-xs text-stone-400 max-w-sm mx-auto">
             When customer places an order from Tagarapuvalasa or Sangivalasa, it will chime and appear here instantly.
           </p>
+        </div>
+      ) : viewMode === "list" ? (
+        <div className="bg-white rounded-3xl p-4 border border-[#EADBCE] shadow-xs overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-[#EADBCE] text-[10px] uppercase text-stone-500">
+                <th className="py-2 pr-3">Order #</th>
+                <th className="py-2 pr-3">Time</th>
+                <th className="py-2 pr-3">Customer</th>
+                <th className="py-2 pr-3">Phone</th>
+                <th className="py-2 pr-3">Status</th>
+                <th className="py-2 pr-3">Payment</th>
+                <th className="py-2 pr-3 text-right">Total</th>
+                <th className="py-2 pr-3 text-right">13%</th>
+                <th className="py-2 pr-3 text-right">87%</th>
+                <th className="py-2 text-right">Quick Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredOrders.map((order) => {
+                const amt = Number(order.totalAmount || 0);
+                return (
+                  <tr key={order.id} className="border-b border-[#F4EFE6] hover:bg-[#FAF7F2]">
+                    <td className="py-2.5 pr-3 font-black text-[#580D1A]">#{order.orderNumber}</td>
+                    <td className="py-2.5 pr-3 text-stone-500">
+                      {new Date(order.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </td>
+                    <td className="py-2.5 pr-3 font-bold text-[#2B070E]">{order.customerName}</td>
+                    <td className="py-2.5 pr-3 font-mono text-stone-600">{order.customerPhone}</td>
+                    <td className="py-2.5 pr-3">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-100 text-stone-700">
+                        {order.status}
+                      </span>
+                    </td>
+                    <td className="py-2.5 pr-3 text-stone-600">
+                      {order.paymentMethod} • {order.paymentStatus}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right font-black text-[#2B070E]">₹{amt.toFixed(2)}</td>
+                    <td className="py-2.5 pr-3 text-right font-bold text-amber-800">₹{(amt * 0.13).toFixed(2)}</td>
+                    <td className="py-2.5 pr-3 text-right font-bold text-emerald-800">₹{(amt * 0.87).toFixed(2)}</td>
+                    <td className="py-2.5 text-right space-x-1.5 whitespace-nowrap">
+                      {order.status === "PENDING" && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateStatus(order.id, "PREPARING", { estimatedTime: "20-25 mins" })}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold hover:bg-emerald-700 cursor-pointer"
+                          >
+                            Accept
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRejectModalOrder(order)}
+                            className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 border border-red-200 text-[10px] font-bold hover:bg-red-100 cursor-pointer"
+                          >
+                            Reject
+                          </button>
+                        </>
+                      )}
+                      {["CONFIRMED", "PREPARING", "FOOD_READY", "OUT_FOR_DELIVERY", "ARRIVED"].includes(
+                        order.status
+                      ) && (
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateStatus(order.id, "DELIVERED", { adminOverride: true })}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold hover:bg-emerald-700 cursor-pointer"
+                        >
+                          Mark Delivered
+                        </button>
+                      )}
+                      {(order.status === "CANCELLED" || order.status === "DELIVERY_FAILED") && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteRejectedOrder(order.id)}
+                          className="px-2.5 py-1 rounded-lg bg-red-600 text-white text-[10px] font-bold hover:bg-red-700 cursor-pointer"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
