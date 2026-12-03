@@ -25,6 +25,7 @@ import {
   FileSpreadsheet,
   Trash2,
   Lock,
+  Calendar,
 } from "lucide-react";
 import { Order, DeliveryAgent } from "@/types";
 import { useRealtimeEvents } from "@/hooks/useRealtimeEvents";
@@ -40,8 +41,18 @@ export default function AdminOrdersPage() {
   const [agents, setAgents] = useState<DeliveryAgent[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<
-    "ALL" | "PENDING" | "PREPARING" | "OUT_FOR_DELIVERY" | "DELIVERED"
+    "ALL" | "PENDING" | "PREPARING" | "OUT_FOR_DELIVERY" | "DELIVERED" | "HISTORY"
   >("PENDING");
+  const [historyDate, setHistoryDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [historyOrders, setHistoryOrders] = useState<any[]>([]);
+  const [historySummary, setHistorySummary] = useState<{
+    totalOrders: number;
+    deliveredCount: number;
+    deliveredRevenue: number;
+    share13: number;
+    payout87: number;
+  } | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [soundEnabled, setSoundEnabledState] = useState(true);
   const [lastRefreshed, setLastRefreshed] = useState<Date>(new Date());
   const [isUpdating, setIsUpdating] = useState<string | null>(null);
@@ -181,6 +192,30 @@ export default function AdminOrdersPage() {
       );
     },
   });
+
+  const fetchHistory = async (targetDate: string) => {
+    setHistoryLoading(true);
+    try {
+      const res = await fetch(`/api/orders/history?date=${encodeURIComponent(targetDate)}`, {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setHistoryOrders(data.orders || []);
+        setHistorySummary(data.summary || null);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === "HISTORY") {
+      fetchHistory(historyDate);
+    }
+  }, [activeTab, historyDate]);
 
   useEffect(() => {
     fetchOrders();
@@ -647,6 +682,18 @@ export default function AdminOrdersPage() {
         >
           <span>All Orders ({orders.length})</span>
         </button>
+
+        <button
+          onClick={() => setActiveTab("HISTORY")}
+          className={`px-4 py-2 rounded-xl text-xs font-black transition flex items-center space-x-2 ${
+            activeTab === "HISTORY"
+              ? "bg-[#580D1A] text-white shadow-md"
+              : "bg-white text-stone-600 hover:bg-[#F4EFE6] border border-[#EADBCE]"
+          }`}
+        >
+          <Calendar className="w-3.5 h-3.5" />
+          <span>History (1 Yr)</span>
+        </button>
       </div>
 
       {/* 13% Platform / 87% Owner Settlement Tally */}
@@ -696,8 +743,158 @@ export default function AdminOrdersPage() {
         );
       })()}
 
-      {/* Orders Grid */}
-      {loading ? (
+      {/* Orders Grid or 1-Year Compact History List */}
+      {activeTab === "HISTORY" ? (
+        (() => {
+          const todayIso = new Date().toISOString().slice(0, 10);
+          const yest = new Date();
+          yest.setDate(yest.getDate() - 1);
+          const yesterdayIso = yest.toISOString().slice(0, 10);
+          const dayBefore = new Date();
+          dayBefore.setDate(dayBefore.getDate() - 2);
+          const dayBeforeIso = dayBefore.toISOString().slice(0, 10);
+          const minDate = new Date();
+          minDate.setFullYear(minDate.getFullYear() - 1);
+          const minIso = minDate.toISOString().slice(0, 10);
+
+          return (
+            <div className="bg-white rounded-3xl p-5 border border-[#EADBCE] shadow-xs space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#F4EFE6]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setHistoryDate(todayIso)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      historyDate === todayIso
+                        ? "bg-[#580D1A] text-white border-[#580D1A]"
+                        : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100"
+                    }`}
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryDate(yesterdayIso)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      historyDate === yesterdayIso
+                        ? "bg-[#580D1A] text-white border-[#580D1A]"
+                        : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100"
+                    }`}
+                  >
+                    Yesterday
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryDate(dayBeforeIso)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      historyDate === dayBeforeIso
+                        ? "bg-[#580D1A] text-white border-[#580D1A]"
+                        : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100"
+                    }`}
+                  >
+                    Day Before
+                  </button>
+                </div>
+
+                <div className="flex items-center space-x-2">
+                  <span className="text-xs font-bold text-stone-500">Pick Date (1 Yr):</span>
+                  <input
+                    type="date"
+                    min={minIso}
+                    max={todayIso}
+                    value={historyDate}
+                    onChange={(e) => {
+                      if (e.target.value) setHistoryDate(e.target.value);
+                    }}
+                    className="text-xs font-bold px-3 py-1.5 rounded-xl border border-[#EADBCE] bg-[#FAF7F2] text-[#2B070E]"
+                  />
+                </div>
+              </div>
+
+              {historySummary && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200">
+                    <span className="text-[10px] text-stone-500 font-bold uppercase block">Orders</span>
+                    <span className="font-black text-[#2B070E]">
+                      {historySummary.totalOrders} ({historySummary.deliveredCount} Delivered)
+                    </span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200">
+                    <span className="text-[10px] text-stone-500 font-bold uppercase block">Day Revenue</span>
+                    <span className="font-black text-[#2B070E]">₹{historySummary.deliveredRevenue.toFixed(2)}</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
+                    <span className="text-[10px] text-amber-800 font-bold uppercase block">Your 13%</span>
+                    <span className="font-black text-amber-950">₹{historySummary.share13.toFixed(2)}</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                    <span className="text-[10px] text-emerald-800 font-bold uppercase block">Owner 87%</span>
+                    <span className="font-black text-emerald-950">₹{historySummary.payout87.toFixed(2)}</span>
+                  </div>
+                </div>
+              )}
+
+              {historyLoading ? (
+                <div className="py-10 text-center text-xs font-bold text-stone-500">
+                  Loading history for {historyDate}...
+                </div>
+              ) : historyOrders.length === 0 ? (
+                <div className="py-10 text-center text-xs font-bold text-stone-400">
+                  No orders found for {historyDate}.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[#EADBCE] text-[10px] uppercase text-stone-500">
+                        <th className="py-2 pr-3">Order #</th>
+                        <th className="py-2 pr-3">Time</th>
+                        <th className="py-2 pr-3">Customer</th>
+                        <th className="py-2 pr-3">Phone</th>
+                        <th className="py-2 pr-3">Status</th>
+                        <th className="py-2 pr-3">Payment</th>
+                        <th className="py-2 pr-3 text-right">Total</th>
+                        <th className="py-2 pr-3 text-right">13%</th>
+                        <th className="py-2 text-right">87%</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {historyOrders.map((h) => {
+                        const amt = Number(h.totalAmount || 0);
+                        return (
+                          <tr key={h.id} className="border-b border-[#F4EFE6] hover:bg-[#FAF7F2]">
+                            <td className="py-2 pr-3 font-black text-[#580D1A]">#{h.orderNumber}</td>
+                            <td className="py-2 pr-3 text-stone-500">
+                              {new Date(h.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                            </td>
+                            <td className="py-2 pr-3 font-bold text-[#2B070E]">{h.customerName}</td>
+                            <td className="py-2 pr-3 font-mono text-stone-600">{h.customerPhone}</td>
+                            <td className="py-2 pr-3">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-100 text-stone-700">
+                                {h.status}
+                              </span>
+                            </td>
+                            <td className="py-2 pr-3 text-stone-600">
+                              {h.paymentMethod} • {h.paymentStatus}
+                            </td>
+                            <td className="py-2 pr-3 text-right font-black text-[#2B070E]">₹{amt.toFixed(2)}</td>
+                            <td className="py-2 pr-3 text-right font-bold text-amber-800">
+                              ₹{(amt * 0.13).toFixed(2)}
+                            </td>
+                            <td className="py-2 text-right font-bold text-emerald-800">
+                              ₹{(amt * 0.87).toFixed(2)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          );
+        })()
+      ) : loading ? (
         <div className="p-12 flex items-center justify-center min-h-[40vh]">
           <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#580D1A]" />
         </div>

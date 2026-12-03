@@ -33,7 +33,7 @@ async function getOrders(req, res) {
       return res.status(401).json({ error: "Unauthorized: Admin session required to view financial statistics" });
     }
 
-    const where = {};
+    const where = { isArchived: false };
     if (status && status !== "ALL") {
       where.status = String(status);
     }
@@ -1070,19 +1070,93 @@ async function clearTodayOrders(req, res) {
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
 
-    const result = await prisma.order.deleteMany({
-      where: { createdAt: { gte: startOfToday } },
+    const result = await prisma.order.updateMany({
+      where: { createdAt: { gte: startOfToday }, isArchived: false },
+      data: { isArchived: true, archivedAt: new Date() },
     });
 
     broadcastRealtimeEvent("ORDER_UPDATED", {
       clearedToday: true,
-      deletedCount: result.count,
+      archivedCount: result.count,
     });
 
-    return res.json({ success: true, deletedCount: result.count });
+    return res.json({ success: true, archivedCount: result.count });
   } catch (error) {
     console.error("Error clearing today orders:", error);
     return res.status(500).json({ error: "Failed to clear today's orders" });
+  }
+}
+
+async function getOrderHistory(req, res) {
+  try {
+    const [adminSession, deliverySession, authCustomer] = await Promise.all([
+      getAdminSession(req),
+      getDeliverySession(req),
+      getAuthenticatedCustomer(req),
+    ]);
+    if (!adminSession) {
+      if (deliverySession || authCustomer) {
+        return res.status(403).json({ error: "Forbidden: Admin role required to view order history" });
+      }
+      return res.status(401).json({ error: "Unauthorized: Admin session required" });
+    }
+
+    const dateParam = req.query.date ? String(req.query.date).trim() : new Date().toISOString().slice(0, 10);
+    const parsedDate = new Date(`${dateParam}T00:00:00`);
+    if (Number.isNaN(parsedDate.getTime())) {
+      return res.status(400).json({ error: "Invalid date format. Use YYYY-MM-DD." });
+    }
+
+    const oneYearAgo = new Date();
+    oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
+    oneYearAgo.setHours(0, 0, 0, 0);
+    if (parsedDate < oneYearAgo) {
+      return res.status(400).json({ error: "History is available for up to 1 year." });
+    }
+
+    const dayStart = new Date(parsedDate);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayEnd = new Date(parsedDate);
+    dayEnd.setHours(23, 59, 59, 999);
+
+    const historyOrders = await prisma.order.findMany({
+      where: {
+        createdAt: { gte: dayStart, lte: dayEnd },
+      },
+      select: {
+        id: true,
+        orderNumber: true,
+        customerName: true,
+        customerPhone: true,
+        orderType: true,
+        status: true,
+        paymentMethod: true,
+        paymentStatus: true,
+        totalAmount: true,
+        isArchived: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    const delivered = historyOrders.filter((o) => o.status === "DELIVERED");
+    const deliveredRevenue = delivered.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    return res.json({
+      date: dateParam,
+      orders: historyOrders,
+      summary: {
+        totalOrders: historyOrders.length,
+        deliveredCount: delivered.length,
+        deliveredRevenue: Math.round(deliveredRevenue * 100) / 100,
+        share13: Math.round(deliveredRevenue * 0.13 * 100) / 100,
+        payout87: Math.round(deliveredRevenue * 0.87 * 100) / 100,
+      },
+    });
+  } catch (error) {
+    console.error("Error fetching order history:", error);
+    return res.status(500).json({ error: "Failed to fetch order history" });
   }
 }
 
@@ -1093,4 +1167,5 @@ module.exports = {
   updateOrder,
   deleteOrder,
   clearTodayOrders,
+  getOrderHistory,
 };
