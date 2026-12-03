@@ -999,9 +999,98 @@ async function updateOrder(req, res) {
   }
 }
 
+async function deleteOrder(req, res) {
+  try {
+    const [adminSession, deliverySession, authCustomer] = await Promise.all([
+      getAdminSession(req),
+      getDeliverySession(req),
+      getAuthenticatedCustomer(req),
+    ]);
+    if (!adminSession) {
+      if (deliverySession || authCustomer) {
+        return res.status(403).json({ error: "Forbidden: Admin role required to delete orders" });
+      }
+      return res.status(401).json({ error: "Unauthorized: Admin session required" });
+    }
+
+    const { id } = req.params;
+    const force = req.query.force === "true";
+    const existing = await prisma.order.findFirst({
+      where: { OR: [{ id: String(id) }, { orderNumber: String(id) }] },
+    });
+    if (!existing) {
+      return res.status(404).json({ error: "Order not found" });
+    }
+
+    if (!force && !["CANCELLED", "DELIVERY_FAILED"].includes(existing.status)) {
+      return res.status(400).json({ error: "Only rejected or cancelled orders can be deleted directly." });
+    }
+
+    await recordPaymentAudit({
+      orderId: existing.id,
+      orderNumber: existing.orderNumber,
+      action: "ADMIN_ORDER_DELETED",
+      previousStatus: existing.status,
+      newStatus: "DELETED",
+      amount: existing.totalAmount,
+      actorRole: adminSession.role,
+      actorId: adminSession.id,
+      details: `Deleted rejected/cancelled order #${existing.orderNumber}`,
+    }).catch(() => {});
+
+    await prisma.order.delete({ where: { id: existing.id } });
+
+    broadcastRealtimeEvent("ORDER_UPDATED", {
+      orderId: existing.id,
+      orderNumber: existing.orderNumber,
+      isDeleted: true,
+    });
+
+    return res.json({ success: true, deletedId: existing.id });
+  } catch (error) {
+    console.error("Error deleting order:", error);
+    return res.status(500).json({ error: "Failed to delete order" });
+  }
+}
+
+async function clearTodayOrders(req, res) {
+  try {
+    const [adminSession, deliverySession, authCustomer] = await Promise.all([
+      getAdminSession(req),
+      getDeliverySession(req),
+      getAuthenticatedCustomer(req),
+    ]);
+    if (!adminSession) {
+      if (deliverySession || authCustomer) {
+        return res.status(403).json({ error: "Forbidden: Admin role required to clear today's orders" });
+      }
+      return res.status(401).json({ error: "Unauthorized: Admin session required" });
+    }
+
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+
+    const result = await prisma.order.deleteMany({
+      where: { createdAt: { gte: startOfToday } },
+    });
+
+    broadcastRealtimeEvent("ORDER_UPDATED", {
+      clearedToday: true,
+      deletedCount: result.count,
+    });
+
+    return res.json({ success: true, deletedCount: result.count });
+  } catch (error) {
+    console.error("Error clearing today orders:", error);
+    return res.status(500).json({ error: "Failed to clear today's orders" });
+  }
+}
+
 module.exports = {
   getOrders,
   createOrder,
   getOrderById,
   updateOrder,
+  deleteOrder,
+  clearTodayOrders,
 };

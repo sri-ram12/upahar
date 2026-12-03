@@ -213,6 +213,7 @@ export interface Order {
     | "OUT_FOR_DELIVERY"
     | "ARRIVED"
     | "DELIVERED"
+    | "DELIVERY_FAILED"
     | "CANCELLED";
   deliveryOtp: string;
   deliveryAgentId?: string | null;

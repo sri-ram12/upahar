@@ -22,6 +22,9 @@ import {
   Zap,
   Star,
   QrCode,
+  FileSpreadsheet,
+  Trash2,
+  Lock,
 } from "lucide-react";
 import { Order, DeliveryAgent } from "@/types";
 import { useRealtimeEvents } from "@/hooks/useRealtimeEvents";
@@ -45,11 +48,17 @@ export default function AdminOrdersPage() {
   const [rejectModalOrder, setRejectModalOrder] = useState<Order | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [realtimeToast, setRealtimeToast] = useState<{ title: string; subtitle: string } | null>(null);
+  const [excelSavedToday, setExcelSavedToday] = useState(false);
+  const [clearingToday, setClearingToday] = useState(false);
 
   const prevPendingCountRef = useRef(0);
 
   useEffect(() => {
     setSoundEnabledState(isSoundEnabled());
+    if (typeof window !== "undefined") {
+      const todayKey = new Date().toISOString().slice(0, 10);
+      setExcelSavedToday(localStorage.getItem(`upahar_excel_saved_${todayKey}`) === "1");
+    }
   }, []);
 
   const handleToggleSound = () => {
@@ -118,7 +127,16 @@ export default function AdminOrdersPage() {
       });
       setTimeout(() => setRealtimeToast(null), 7000);
     },
-    onOrderUpdated: () => {
+    onOrderUpdated: (payload) => {
+      if (payload?.isDeleted && payload?.orderId) {
+        setOrders((prev) => prev.filter((o) => o.id !== payload.orderId));
+        return;
+      }
+      if (payload?.orderId && payload?.status) {
+        setOrders((prev) =>
+          prev.map((o) => (o.id === payload.orderId ? { ...o, ...payload } : o))
+        );
+      }
       fetchOrders();
     },
     onOrderDelivered: (payload) => {
@@ -173,9 +191,21 @@ export default function AdminOrdersPage() {
 
   const handleUpdateStatus = async (
     orderId: string,
-    newStatus?: string,
+    newStatus?: Order["status"],
     extraData: Record<string, any> = {}
   ) => {
+    // Instant optimistic UI update to eliminate lag
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              ...(newStatus ? { status: newStatus } : {}),
+              ...extraData,
+            }
+          : o
+      )
+    );
     setIsUpdating(orderId);
     try {
       const res = await fetch(`/api/orders/${orderId}`, {
@@ -184,10 +214,16 @@ export default function AdminOrdersPage() {
         body: JSON.stringify({ ...(newStatus && { status: newStatus }), ...extraData }),
       });
       if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.order) {
+          setOrders((prev) => prev.map((o) => (o.id === orderId ? data.order : o)));
+        }
+      } else {
         await fetchOrders();
       }
     } catch (e) {
       console.error(e);
+      await fetchOrders();
     } finally {
       setIsUpdating(null);
     }
@@ -195,11 +231,151 @@ export default function AdminOrdersPage() {
 
   const handleConfirmReject = async () => {
     if (!rejectModalOrder) return;
-    await handleUpdateStatus(rejectModalOrder.id, "CANCELLED", {
-      rejectionReason: rejectReason || "Kitchen busy / Item out of stock",
-    });
+    const targetOrder = rejectModalOrder;
+    const reason = rejectReason || "Kitchen busy / Item out of stock";
     setRejectModalOrder(null);
     setRejectReason("");
+    await handleUpdateStatus(targetOrder.id, "CANCELLED", {
+      rejectionReason: reason,
+    });
+  };
+
+  const handleDeleteRejectedOrder = async (orderId: string) => {
+    // Instant optimistic removal
+    const prevOrders = orders;
+    setOrders((prev) => prev.filter((o) => o.id !== orderId));
+    try {
+      const res = await fetch(`/api/orders/${orderId}`, { method: "DELETE" });
+      if (!res.ok) {
+        setOrders(prevOrders);
+      }
+    } catch (e) {
+      console.error(e);
+      setOrders(prevOrders);
+    }
+  };
+
+  const handleExportExcel = () => {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const todayOrders = orders.filter((o) => new Date(o.createdAt) >= startOfToday);
+    const exportList = todayOrders.length > 0 ? todayOrders : orders;
+
+    const totalRev = exportList
+      .filter((o) => o.status !== "CANCELLED" && o.status !== "DELIVERY_FAILED")
+      .reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+
+    const escapeHtml = (val: unknown) =>
+      String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+
+    const rowsHtml = exportList
+      .map((o) => {
+        const amt = Number(o.totalAmount || 0);
+        const share13 = (amt * 0.13).toFixed(2);
+        const share87 = (amt * 0.87).toFixed(2);
+        return `<tr>
+          <td>#${escapeHtml(o.orderNumber)}</td>
+          <td>${escapeHtml(new Date(o.createdAt).toLocaleString())}</td>
+          <td>${escapeHtml(o.customerName)}</td>
+          <td>${escapeHtml(o.customerPhone)}</td>
+          <td>${escapeHtml(o.orderType)}</td>
+          <td>${escapeHtml(o.status)}</td>
+          <td>${escapeHtml(o.paymentMethod)}</td>
+          <td>${escapeHtml(o.paymentStatus)}</td>
+          <td>${amt.toFixed(2)}</td>
+          <td>${share13}</td>
+          <td>${share87}</td>
+        </tr>`;
+      })
+      .join("");
+
+    const html = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">
+        <head><meta charset="UTF-8" /></head>
+        <body>
+          <table border="1">
+            <thead>
+              <tr style="background:#580D1A;color:#ffffff;font-weight:bold;">
+                <th>Order #</th>
+                <th>Date & Time</th>
+                <th>Customer Name</th>
+                <th>Phone Number</th>
+                <th>Order Type</th>
+                <th>Order Status</th>
+                <th>Payment Method</th>
+                <th>Payment Status</th>
+                <th>Revenue (INR)</th>
+                <th>Your 13% Share (INR)</th>
+                <th>Owner 87% Payout (INR)</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml}
+              <tr style="font-weight:bold;background:#FAF7F2;">
+                <td colspan="8">TOTAL (${exportList.length} Orders)</td>
+                <td>${totalRev.toFixed(2)}</td>
+                <td>${(totalRev * 0.13).toFixed(2)}</td>
+                <td>${(totalRev * 0.87).toFixed(2)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </body>
+      </html>
+    `;
+
+    const blob = new Blob([html], { type: "application/vnd.ms-excel;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const todayKey = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `upahar-orders-${todayKey}.xls`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    localStorage.setItem(`upahar_excel_saved_${todayKey}`, "1");
+    setExcelSavedToday(true);
+    setRealtimeToast({
+      title: "Excel Sheet Saved!",
+      subtitle: `Exported ${exportList.length} orders. "Clear Today's Data" is now unlocked.`,
+    });
+    setTimeout(() => setRealtimeToast(null), 5000);
+  };
+
+  const handleClearTodayData = async () => {
+    if (!excelSavedToday) return;
+    if (
+      !window.confirm(
+        "Are you sure you want to clear all of today's orders? Make sure you have verified your saved Excel sheet."
+      )
+    ) {
+      return;
+    }
+    setClearingToday(true);
+    try {
+      const res = await fetch("/api/orders/clear-today", { method: "DELETE" });
+      if (res.ok) {
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+        setOrders((prev) => prev.filter((o) => new Date(o.createdAt) < todayStart));
+        const todayKey = new Date().toISOString().slice(0, 10);
+        localStorage.removeItem(`upahar_excel_saved_${todayKey}`);
+        setExcelSavedToday(false);
+        setRealtimeToast({
+          title: "Today's Data Cleared",
+          subtitle: "All of today's orders have been cleared after Excel backup.",
+        });
+        setTimeout(() => setRealtimeToast(null), 5000);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setClearingToday(false);
+    }
   };
 
   const handlePrintKOT = (order: Order) => {
@@ -329,6 +505,42 @@ export default function AdminOrdersPage() {
                 <span>Audio Alert: MUTED</span>
               </>
             )}
+          </button>
+
+          {/* Export Excel & Gated Clear Today */}
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition flex items-center space-x-1.5 shadow-xs cursor-pointer"
+            title="Save today's orders, customer phones, revenue & 13%/87% split to Excel"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Save Excel (.xls)</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!excelSavedToday || clearingToday}
+            onClick={handleClearTodayData}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition flex items-center space-x-1.5 shadow-xs ${
+              excelSavedToday
+                ? "bg-red-50 hover:bg-red-100 text-red-700 border-red-300 cursor-pointer"
+                : "bg-stone-100 text-stone-400 border-stone-200 cursor-not-allowed"
+            }`}
+            title={
+              excelSavedToday
+                ? "Clear today's orders from database"
+                : "Save Excel (.xls) first to unlock Clear Today's Data"
+            }
+          >
+            {excelSavedToday ? <Trash2 className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+            <span>
+              {clearingToday
+                ? "Clearing..."
+                : excelSavedToday
+                ? "Clear Today's Data"
+                : "Clear Today (Save Excel First)"}
+            </span>
           </button>
 
           {/* Refresh Button */}
@@ -854,6 +1066,17 @@ export default function AdminOrdersPage() {
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>Order Completed</span>
                     </div>
+                  )}
+
+                  {(order.status === "CANCELLED" || order.status === "DELIVERY_FAILED") && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteRejectedOrder(order.id)}
+                      className="w-full py-2 rounded-xl text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition flex items-center justify-center space-x-1.5 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete Rejected Order</span>
+                    </button>
                   )}
                 </div>
               </div>
