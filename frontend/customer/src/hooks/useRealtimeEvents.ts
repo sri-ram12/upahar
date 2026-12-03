@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import { io, Socket } from "socket.io-client";
 export type RealtimeEventType =
   | "ORDER_CREATED"
   | "ORDER_UPDATED"
@@ -33,11 +34,26 @@ export interface RealtimeHookOptions {
 type EventCallback = (msg: RealtimeMessage) => void;
 
 // ============================================================================
-// SINGLETON EVENTSOURCE CONNECTION MANAGER
-// Consolidates multiple hook calls (Navbar, CartContext, Orders) into 1 connection
+// SINGLETON SOCKET.IO WEBSOCKET + SSE FALLBACK CONNECTION MANAGER
+// Connects directly to NEXT_PUBLIC_SOCKET_URL for instant <50ms updates
 // ============================================================================
+function resolveSocketUrl(): string {
+  const configured =
+    process.env.NEXT_PUBLIC_SOCKET_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    "";
+  if (configured.trim()) {
+    return configured.trim().replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined") {
+    return window.location.origin;
+  }
+  return "http://localhost:5000";
+}
+
 class RealtimeConnectionManager {
   private static instance: RealtimeConnectionManager | null = null;
+  private socket: Socket | null = null;
   private eventSource: EventSource | null = null;
   private subscribers = new Set<EventCallback>();
   private reconnectTimeout: any = null;
@@ -73,7 +89,7 @@ class RealtimeConnectionManager {
       onConnectionChange(this._isConnected);
     }
 
-    if (!this.eventSource) {
+    if (!this.socket && !this.eventSource) {
       this.connect();
     }
 
@@ -83,7 +99,6 @@ class RealtimeConnectionManager {
         this.connectionChangeListeners.delete(onConnectionChange);
       }
 
-      // If no active subscribers remain, close connection after 5 seconds to avoid churn
       if (this.subscribers.size === 0) {
         this.closeTimeout = setTimeout(() => {
           if (this.subscribers.size === 0) {
@@ -94,7 +109,65 @@ class RealtimeConnectionManager {
     };
   }
 
+  private dispatch(data: RealtimeMessage) {
+    this._lastEventTime = new Date();
+    this.subscribers.forEach((cb) => {
+      try {
+        cb(data);
+      } catch (err) {
+        console.error("Error in realtime subscriber callback:", err);
+      }
+    });
+  }
+
   private connect() {
+    if (typeof window === "undefined" || this.socket || this.eventSource) return;
+
+    try {
+      const socketUrl = resolveSocketUrl();
+      this.socket = io(socketUrl, {
+        transports: ["websocket", "polling"],
+        withCredentials: true,
+        reconnection: true,
+        reconnectionAttempts: 5,
+        reconnectionDelay: 1000,
+      });
+
+      this.socket.on("connect", () => {
+        this._isConnected = true;
+        this.notifyConnection(true);
+        // Close SSE fallback if Socket.IO recovered
+        if (this.eventSource) {
+          this.eventSource.close();
+          this.eventSource = null;
+        }
+      });
+
+      this.socket.on("realtime-message", (data: RealtimeMessage) => {
+        if (data && data.event) {
+          this.dispatch(data);
+        }
+      });
+
+      this.socket.on("disconnect", () => {
+        this._isConnected = false;
+        this.notifyConnection(false);
+      });
+
+      this.socket.on("connect_error", () => {
+        this._isConnected = false;
+        this.notifyConnection(false);
+        // Activate SSE fallback if Socket.IO cannot reach backend directly
+        if (!this.eventSource && this.subscribers.size > 0) {
+          this.connectSseFallback();
+        }
+      });
+    } catch {
+      this.connectSseFallback();
+    }
+  }
+
+  private connectSseFallback() {
     if (typeof window === "undefined" || this.eventSource) return;
 
     try {
@@ -108,15 +181,7 @@ class RealtimeConnectionManager {
       this.eventSource.onmessage = (event) => {
         try {
           const data: RealtimeMessage = JSON.parse(event.data);
-          this._lastEventTime = new Date();
-          // Dispatch to all subscribers
-          this.subscribers.forEach((cb) => {
-            try {
-              cb(data);
-            } catch (err) {
-              console.error("Error in realtime subscriber callback:", err);
-            }
-          });
+          this.dispatch(data);
         } catch {
           // Heartbeat ping or cycle signal
         }
@@ -125,29 +190,22 @@ class RealtimeConnectionManager {
       this.eventSource.onerror = () => {
         this._isConnected = false;
         this.notifyConnection(false);
-
         if (this.eventSource) {
           this.eventSource.close();
           this.eventSource = null;
         }
-
-        // Reconnect after 1.5 seconds if subscribers are still waiting
-        if (this.subscribers.size > 0 && !this.reconnectTimeout) {
+        if (this.subscribers.size > 0 && !this.reconnectTimeout && !this.socket?.connected) {
           this.reconnectTimeout = setTimeout(() => {
             this.reconnectTimeout = null;
-            if (this.subscribers.size > 0) {
-              this.connect();
+            if (this.subscribers.size > 0 && !this.socket?.connected) {
+              this.connectSseFallback();
             }
-          }, 1500);
+          }, 2000);
         }
       };
-    } catch (err) {
+    } catch {
       this._isConnected = false;
       this.notifyConnection(false);
-      this.reconnectTimeout = setTimeout(() => {
-        this.reconnectTimeout = null;
-        this.connect();
-      }, 3000);
     }
   }
 
@@ -155,6 +213,10 @@ class RealtimeConnectionManager {
     if (this.reconnectTimeout) {
       clearTimeout(this.reconnectTimeout);
       this.reconnectTimeout = null;
+    }
+    if (this.socket) {
+      this.socket.disconnect();
+      this.socket = null;
     }
     if (this.eventSource) {
       this.eventSource.close();
