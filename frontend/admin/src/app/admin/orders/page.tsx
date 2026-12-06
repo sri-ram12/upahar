@@ -51,6 +51,8 @@ export default function AdminOrdersPage() {
     totalOrders: number;
     deliveredCount: number;
     deliveredRevenue: number;
+    share15?: number;
+    payout85?: number;
     share13: number;
     payout87: number;
   } | null>(null);
@@ -320,8 +322,8 @@ export default function AdminOrdersPage() {
     const rowsHtml = exportList
       .map((o) => {
         const amt = Number(o.totalAmount || 0);
-        const share13 = (amt * 0.13).toFixed(2);
-        const share87 = (amt * 0.87).toFixed(2);
+        const share15 = (amt * 0.15).toFixed(2);
+        const share85 = (amt * 0.85).toFixed(2);
         return `<tr>
           <td>#${escapeHtml(o.orderNumber)}</td>
           <td>${escapeHtml(new Date(o.createdAt).toLocaleString())}</td>
@@ -332,8 +334,8 @@ export default function AdminOrdersPage() {
           <td>${escapeHtml(o.paymentMethod)}</td>
           <td>${escapeHtml(o.paymentStatus)}</td>
           <td>${amt.toFixed(2)}</td>
-          <td>${share13}</td>
-          <td>${share87}</td>
+          <td>${share15}</td>
+          <td>${share85}</td>
         </tr>`;
       })
       .join("");
@@ -354,8 +356,8 @@ export default function AdminOrdersPage() {
                 <th>Payment Method</th>
                 <th>Payment Status</th>
                 <th>Revenue (INR)</th>
-                <th>Your 13% Share (INR)</th>
-                <th>Owner 87% Payout (INR)</th>
+                <th>Your 15% Share (INR)</th>
+                <th>Owner 85% Payout (INR)</th>
               </tr>
             </thead>
             <tbody>
@@ -363,8 +365,8 @@ export default function AdminOrdersPage() {
               <tr style="font-weight:bold;background:#FAF7F2;">
                 <td colspan="8">TOTAL (${exportList.length} Orders)</td>
                 <td>${totalRev.toFixed(2)}</td>
-                <td>${(totalRev * 0.13).toFixed(2)}</td>
-                <td>${(totalRev * 0.87).toFixed(2)}</td>
+                <td>${(totalRev * 0.15).toFixed(2)}</td>
+                <td>${(totalRev * 0.85).toFixed(2)}</td>
               </tr>
             </tbody>
           </table>
@@ -558,7 +560,7 @@ export default function AdminOrdersPage() {
             type="button"
             onClick={handleExportExcel}
             className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition flex items-center space-x-1.5 shadow-xs cursor-pointer"
-            title="Save today's orders, customer phones, revenue & 13%/87% split to Excel"
+            title="Save today's orders, customer phones, revenue & 15%/85% split to Excel"
           >
             <FileSpreadsheet className="w-4 h-4" />
             <span>Save Excel (.xls)</span>
@@ -743,7 +745,7 @@ export default function AdminOrdersPage() {
         </div>
       </div>
 
-      {/* 13% Platform / 87% Owner Settlement Tally */}
+      {/* 15% Platform / 85% Owner Settlement Tally */}
       {(() => {
         const deliveredTotal = deliveredOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
         const todayStart = new Date();
@@ -766,24 +768,24 @@ export default function AdminOrdersPage() {
             </div>
             <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200">
               <span className="text-[10px] uppercase font-bold text-amber-800 block">
-                Your 13% Share (Delivered)
+                Your 15% Share (Delivered)
               </span>
               <span className="text-lg font-black text-amber-950">
-                ₹{(deliveredTotal * 0.13).toFixed(2)}
+                ₹{(deliveredTotal * 0.15).toFixed(2)}
               </span>
               <span className="text-[10px] text-amber-800 font-semibold block">
-                Today: ₹{(todayDeliveredTotal * 0.13).toFixed(2)} • Tab: ₹{(activeTabTotal * 0.13).toFixed(2)}
+                Today: ₹{(todayDeliveredTotal * 0.15).toFixed(2)} • Tab: ₹{(activeTabTotal * 0.15).toFixed(2)}
               </span>
             </div>
             <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200">
               <span className="text-[10px] uppercase font-bold text-emerald-800 block">
-                Owner 87% Payout (Delivered)
+                Owner 85% Payout (Delivered)
               </span>
               <span className="text-lg font-black text-emerald-950">
-                ₹{(deliveredTotal * 0.87).toFixed(2)}
+                ₹{(deliveredTotal * 0.85).toFixed(2)}
               </span>
               <span className="text-[10px] text-emerald-800 font-semibold block">
-                Today: ₹{(todayDeliveredTotal * 0.87).toFixed(2)} • Tab: ₹{(activeTabTotal * 0.87).toFixed(2)}
+                Today: ₹{(todayDeliveredTotal * 0.85).toFixed(2)} • Tab: ₹{(activeTabTotal * 0.85).toFixed(2)}
               </span>
             </div>
           </div>
@@ -871,12 +873,12 @@ export default function AdminOrdersPage() {
                     <span className="font-black text-[#2B070E]">₹{historySummary.deliveredRevenue.toFixed(2)}</span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
-                    <span className="text-[10px] text-amber-800 font-bold uppercase block">Your 13%</span>
-                    <span className="font-black text-amber-950">₹{historySummary.share13.toFixed(2)}</span>
+                    <span className="text-[10px] text-amber-800 font-bold uppercase block">Your 15%</span>
+                    <span className="font-black text-amber-950">₹{(historySummary.share15 ?? historySummary.share13).toFixed(2)}</span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
-                    <span className="text-[10px] text-emerald-800 font-bold uppercase block">Owner 87%</span>
-                    <span className="font-black text-emerald-950">₹{historySummary.payout87.toFixed(2)}</span>
+                    <span className="text-[10px] text-emerald-800 font-bold uppercase block">Owner 85%</span>
+                    <span className="font-black text-emerald-950">₹{(historySummary.payout85 ?? historySummary.payout87).toFixed(2)}</span>
                   </div>
                 </div>
               )}
@@ -913,8 +915,8 @@ export default function AdminOrdersPage() {
                         </div>
                         <div className="pt-1 border-t border-[#EADBCE] flex items-center justify-between font-bold">
                           <span className="text-[#2B070E]">₹{amt.toFixed(2)}</span>
-                          <span className="text-amber-800">13%: ₹{(amt * 0.13).toFixed(2)}</span>
-                          <span className="text-emerald-800">87%: ₹{(amt * 0.87).toFixed(2)}</span>
+                          <span className="text-amber-800">15%: ₹{(amt * 0.15).toFixed(2)}</span>
+                          <span className="text-emerald-800">85%: ₹{(amt * 0.85).toFixed(2)}</span>
                         </div>
                       </div>
                     );
@@ -932,8 +934,8 @@ export default function AdminOrdersPage() {
                         <th className="py-2 pr-3">Status</th>
                         <th className="py-2 pr-3">Payment</th>
                         <th className="py-2 pr-3 text-right">Total</th>
-                        <th className="py-2 pr-3 text-right">13%</th>
-                        <th className="py-2 text-right">87%</th>
+                        <th className="py-2 pr-3 text-right">15%</th>
+                        <th className="py-2 text-right">85%</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -957,10 +959,10 @@ export default function AdminOrdersPage() {
                             </td>
                             <td className="py-2 pr-3 text-right font-black text-[#2B070E]">₹{amt.toFixed(2)}</td>
                             <td className="py-2 pr-3 text-right font-bold text-amber-800">
-                              ₹{(amt * 0.13).toFixed(2)}
+                              ₹{(amt * 0.15).toFixed(2)}
                             </td>
                             <td className="py-2 text-right font-bold text-emerald-800">
-                              ₹{(amt * 0.87).toFixed(2)}
+                              ₹{(amt * 0.85).toFixed(2)}
                             </td>
                           </tr>
                         );
@@ -998,8 +1000,8 @@ export default function AdminOrdersPage() {
                 <th className="py-2 pr-3">Status</th>
                 <th className="py-2 pr-3">Payment</th>
                 <th className="py-2 pr-3 text-right">Total</th>
-                <th className="py-2 pr-3 text-right">13%</th>
-                <th className="py-2 pr-3 text-right">87%</th>
+                <th className="py-2 pr-3 text-right">15%</th>
+                <th className="py-2 pr-3 text-right">85%</th>
                 <th className="py-2 text-right">Quick Actions</th>
               </tr>
             </thead>
@@ -1023,8 +1025,8 @@ export default function AdminOrdersPage() {
                       {order.paymentMethod} • {order.paymentStatus}
                     </td>
                     <td className="py-2.5 pr-3 text-right font-black text-[#2B070E]">₹{amt.toFixed(2)}</td>
-                    <td className="py-2.5 pr-3 text-right font-bold text-amber-800">₹{(amt * 0.13).toFixed(2)}</td>
-                    <td className="py-2.5 pr-3 text-right font-bold text-emerald-800">₹{(amt * 0.87).toFixed(2)}</td>
+                    <td className="py-2.5 pr-3 text-right font-bold text-amber-800">₹{(amt * 0.15).toFixed(2)}</td>
+                    <td className="py-2.5 pr-3 text-right font-bold text-emerald-800">₹{(amt * 0.85).toFixed(2)}</td>
                     <td className="py-2.5 text-right space-x-1.5 whitespace-nowrap">
                       {order.status === "PENDING" && (
                         <>
@@ -1238,10 +1240,10 @@ export default function AdminOrdersPage() {
                             ₹{order.totalAmount}
                           </span>
                           <span className="text-[10px] font-bold text-amber-800 block">
-                            13%: ₹{(Number(order.totalAmount || 0) * 0.13).toFixed(2)}
+                            15%: ₹{(Number(order.totalAmount || 0) * 0.15).toFixed(2)}
                           </span>
                           <span className="text-[10px] font-bold text-emerald-800 block">
-                            87%: ₹{(Number(order.totalAmount || 0) * 0.87).toFixed(2)}
+                            85%: ₹{(Number(order.totalAmount || 0) * 0.85).toFixed(2)}
                           </span>
                         </div>
                       </div>

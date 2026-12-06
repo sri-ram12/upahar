@@ -375,17 +375,17 @@ export default function AdminDashboardPage() {
               </div>
               <div className="pt-1.5 grid grid-cols-2 gap-1.5 text-[10px] border-t border-[#F4EFE6]">
                 <div className="px-2 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 font-bold">
-                  <span className="block text-[9px] uppercase text-amber-700">Your 13% Share</span>
-                  <span>₹{(orderStats.platformShare13Percent ?? Number((totalRevenue * 0.13).toFixed(2)))}</span>
+                  <span className="block text-[9px] uppercase text-amber-700">Your 15% Share</span>
+                  <span>₹{(orderStats.platformShare15Percent ?? orderStats.platformShare13Percent ?? Number((totalRevenue * 0.15).toFixed(2)))}</span>
                   <span className="block text-[9px] font-semibold text-amber-700">
-                    Today: ₹{(orderStats.todayPlatformShare13Percent ?? Number((todayRevenue * 0.13).toFixed(2)))}
+                    Today: ₹{(orderStats.todayPlatformShare15Percent ?? orderStats.todayPlatformShare13Percent ?? Number((todayRevenue * 0.15).toFixed(2)))}
                   </span>
                 </div>
                 <div className="px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold">
-                  <span className="block text-[9px] uppercase text-emerald-700">Owner 87% Payout</span>
-                  <span>₹{(orderStats.ownerPayout87Percent ?? Number((totalRevenue * 0.87).toFixed(2)))}</span>
+                  <span className="block text-[9px] uppercase text-emerald-700">Owner 85% Payout</span>
+                  <span>₹{(orderStats.ownerPayout85Percent ?? orderStats.ownerPayout87Percent ?? Number((totalRevenue * 0.85).toFixed(2)))}</span>
                   <span className="block text-[9px] font-semibold text-emerald-700">
-                    Today: ₹{(orderStats.todayOwnerPayout87Percent ?? Number((todayRevenue * 0.87).toFixed(2)))}
+                    Today: ₹{(orderStats.todayOwnerPayout85Percent ?? orderStats.todayOwnerPayout87Percent ?? Number((todayRevenue * 0.85).toFixed(2)))}
                   </span>
                 </div>
               </div>
