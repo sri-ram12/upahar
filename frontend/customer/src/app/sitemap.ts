@@ -1,7 +1,7 @@
 import { MetadataRoute } from "next";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = "https://upahar-tiffins.com";
+  const baseUrl = "https://www.upahars.com";
 
   const routes = [
     "",

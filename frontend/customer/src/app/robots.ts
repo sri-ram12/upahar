@@ -7,6 +7,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: "/",
       disallow: ["/admin/", "/api/"],
     },
-    sitemap: "https://upahar-tiffins.com/sitemap.xml",
+    sitemap: "https://www.upahars.com/sitemap.xml",
   };
 }
