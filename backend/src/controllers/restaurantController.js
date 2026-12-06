@@ -64,6 +64,8 @@ async function updateRestaurantSettings(req, res) {
         ...(body.isEmergencyWebsiteStopped !== undefined && { isEmergencyWebsiteStopped: Boolean(body.isEmergencyWebsiteStopped) }),
         ...(body.emergencyStopMessage && { emergencyStopMessage: String(body.emergencyStopMessage) }),
         ...(body.isOnlineOrderingEnabled !== undefined && { isOnlineOrderingEnabled: Boolean(body.isOnlineOrderingEnabled) }),
+        ...(body.isOnlinePaymentEnabled !== undefined && { isOnlinePaymentEnabled: Boolean(body.isOnlinePaymentEnabled) }),
+        ...(body.isQrPaymentEnabled !== undefined && { isQrPaymentEnabled: Boolean(body.isQrPaymentEnabled) }),
         ...(body.enforceStoreHours !== undefined && { enforceStoreHours: Boolean(body.enforceStoreHours) }),
         ...(body.deliveryRadiusKm !== undefined && { deliveryRadiusKm: Number(body.deliveryRadiusKm) }),
         ...(body.deliveryBaseFee !== undefined && { deliveryBaseFee: Number(body.deliveryBaseFee) }),

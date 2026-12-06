@@ -93,6 +93,8 @@ export interface RestaurantSetting {
   isEmergencyWebsiteStopped?: boolean;
   emergencyStopMessage?: string;
   isOnlineOrderingEnabled?: boolean;
+  isOnlinePaymentEnabled?: boolean;
+  isQrPaymentEnabled?: boolean;
   enforceStoreHours?: boolean;
   deliveryRadiusKm?: number;
   deliveryBaseFee?: number;

@@ -124,6 +124,15 @@ export default function CheckoutPage() {
 
         if (restData?.settings) {
           setStoreSettings(restData.settings);
+          setPaymentMethod((prev) => {
+            if (prev === "UPI" && restData.settings.isOnlinePaymentEnabled === false) {
+              return restData.settings.isQrPaymentEnabled !== false ? "QR_ON_DELIVERY" : "COD";
+            }
+            if (prev === "QR_ON_DELIVERY" && restData.settings.isQrPaymentEnabled === false) {
+              return restData.settings.isOnlinePaymentEnabled !== false ? "UPI" : "COD";
+            }
+            return prev;
+          });
           if (restData.settings.isEmergencyWebsiteStopped) {
             setEmergencyStopNotice(
               restData.settings.emergencyStopMessage ||
@@ -1014,111 +1023,129 @@ export default function CheckoutPage() {
             )}
 
             {/* Step 4: Payment Method with Official Paytm Business QR */}
-            <div className="bg-white rounded-3xl p-5 border border-brand-border shadow-xs space-y-4">
-              <label className="block text-xs font-extrabold text-brand-600 uppercase tracking-wider">
-                {orderType === "DELIVERY" ? "4. Choose Payment Method" : "3. Choose Payment Method"}
-              </label>
+            {(() => {
+              const onlinePayEnabled = storeSettings?.isOnlinePaymentEnabled !== false;
+              const qrOnDeliveryEnabled = storeSettings?.isQrPaymentEnabled !== false;
+              const enabledCount = 1 + (qrOnDeliveryEnabled ? 1 : 0) + (onlinePayEnabled ? 1 : 0);
+              const gridColsClass =
+                enabledCount === 3
+                  ? "sm:grid-cols-3"
+                  : enabledCount === 2
+                  ? "sm:grid-cols-2"
+                  : "sm:grid-cols-1";
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod("COD")}
-                  className={`p-3.5 rounded-2xl border text-left transition flex sm:flex-col items-center sm:items-start gap-2.5 ${
-                    paymentMethod === "COD"
-                      ? "border-brand-700 bg-brand-700/5 ring-1 ring-brand-700"
-                      : "border-brand-border hover:bg-brand-cream"
-                  }`}
-                >
-                  <DollarSign className="w-5 h-5 text-brand-700 flex-shrink-0" />
-                  <div>
-                    <span className="text-xs font-bold text-brand-950 block">
-                      Cash on Delivery
-                    </span>
-                    <span className="text-[10px] text-stone-500">
-                      Pay cash at doorstep
-                    </span>
+              return (
+                <div className="bg-white rounded-3xl p-5 border border-brand-border shadow-xs space-y-4">
+                  <label className="block text-xs font-extrabold text-brand-600 uppercase tracking-wider">
+                    {orderType === "DELIVERY" ? "4. Choose Payment Method" : "3. Choose Payment Method"}
+                  </label>
+
+                  <div className={`grid grid-cols-1 ${gridColsClass} gap-2.5`}>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMethod("COD")}
+                      className={`p-3.5 rounded-2xl border text-left transition flex sm:flex-col items-center sm:items-start gap-2.5 ${
+                        paymentMethod === "COD"
+                          ? "border-brand-700 bg-brand-700/5 ring-1 ring-brand-700"
+                          : "border-brand-border hover:bg-brand-cream"
+                      }`}
+                    >
+                      <DollarSign className="w-5 h-5 text-brand-700 flex-shrink-0" />
+                      <div>
+                        <span className="text-xs font-bold text-brand-950 block">
+                          Cash on Delivery
+                        </span>
+                        <span className="text-[10px] text-stone-500">
+                          Pay cash at doorstep
+                        </span>
+                      </div>
+                    </button>
+
+                    {qrOnDeliveryEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod("QR_ON_DELIVERY")}
+                        className={`p-3.5 rounded-2xl border text-left transition flex sm:flex-col items-center sm:items-start gap-2.5 ${
+                          paymentMethod === "QR_ON_DELIVERY"
+                            ? "border-[#002970] bg-[#00BAF2]/10 ring-1 ring-[#002970]"
+                            : "border-brand-border hover:bg-brand-cream"
+                        }`}
+                      >
+                        <Bike className="w-5 h-5 text-[#002970] flex-shrink-0" />
+                        <div>
+                          <span className="text-xs font-bold text-brand-950 block">
+                            Pay QR on Delivery
+                          </span>
+                          <span className="text-[10px] text-stone-500">
+                            Scan rider Paytm QR at door
+                          </span>
+                        </div>
+                      </button>
+                    )}
+
+                    {onlinePayEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod("UPI")}
+                        className={`p-3.5 rounded-2xl border text-left transition flex sm:flex-col items-center sm:items-start gap-2.5 ${
+                          paymentMethod === "UPI"
+                            ? "border-[#002970] bg-[#00BAF2]/10 ring-1 ring-[#002970]"
+                            : "border-brand-border hover:bg-brand-cream"
+                        }`}
+                      >
+                        <QrCode className="w-5 h-5 text-[#002970] flex-shrink-0" />
+                        <div>
+                          <span className="text-xs font-bold text-brand-950 block">
+                            Pay UPI QR Now
+                          </span>
+                          <span className="text-[10px] text-stone-500">
+                            Paytm, GPay, PhonePe
+                          </span>
+                        </div>
+                      </button>
+                    )}
                   </div>
-                </button>
 
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod("QR_ON_DELIVERY")}
-                  className={`p-3.5 rounded-2xl border text-left transition flex sm:flex-col items-center sm:items-start gap-2.5 ${
-                    paymentMethod === "QR_ON_DELIVERY"
-                      ? "border-[#002970] bg-[#00BAF2]/10 ring-1 ring-[#002970]"
-                      : "border-brand-border hover:bg-brand-cream"
-                  }`}
-                >
-                  <Bike className="w-5 h-5 text-[#002970] flex-shrink-0" />
-                  <div>
-                    <span className="text-xs font-bold text-brand-950 block">
-                      Pay QR on Delivery
-                    </span>
-                    <span className="text-[10px] text-stone-500">
-                      Scan rider Paytm QR at door
-                    </span>
-                  </div>
-                </button>
+                  {qrOnDeliveryEnabled && paymentMethod === "QR_ON_DELIVERY" && (
+                    <div className="p-3.5 rounded-2xl bg-[#002970]/5 border border-[#00BAF2]/40 text-xs space-y-1">
+                      <span className="font-bold text-[#002970] block">
+                        📱 Scan Paytm Business QR when Food Arrives
+                      </span>
+                      <p className="text-stone-600 text-[11px]">
+                        Our delivery partner will present the official{" "}
+                        <strong>{storeSettings?.upiMerchantName || "Suravajjula Sai Sri Vamsi"}</strong>{" "}
+                        Paytm QR code at your doorstep. Pay ₹{grandTotal} cleanly via GPay, PhonePe, or Paytm!
+                      </p>
+                    </div>
+                  )}
 
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod("UPI")}
-                  className={`p-3.5 rounded-2xl border text-left transition flex sm:flex-col items-center sm:items-start gap-2.5 ${
-                    paymentMethod === "UPI"
-                      ? "border-[#002970] bg-[#00BAF2]/10 ring-1 ring-[#002970]"
-                      : "border-brand-border hover:bg-brand-cream"
-                  }`}
-                >
-                  <QrCode className="w-5 h-5 text-[#002970] flex-shrink-0" />
-                  <div>
-                    <span className="text-xs font-bold text-brand-950 block">
-                      Pay UPI QR Now
-                    </span>
-                    <span className="text-[10px] text-stone-500">
-                      Paytm, GPay, PhonePe
-                    </span>
-                  </div>
-                </button>
-              </div>
-
-              {paymentMethod === "QR_ON_DELIVERY" && (
-                <div className="p-3.5 rounded-2xl bg-[#002970]/5 border border-[#00BAF2]/40 text-xs space-y-1">
-                  <span className="font-bold text-[#002970] block">
-                    📱 Scan Paytm Business QR when Food Arrives
-                  </span>
-                  <p className="text-stone-600 text-[11px]">
-                    Our delivery partner will present the official{" "}
-                    <strong>{storeSettings?.upiMerchantName || "Suravajjula Sai Sri Vamsi"}</strong>{" "}
-                    Paytm QR code at your doorstep. Pay ₹{grandTotal} cleanly via GPay, PhonePe, or Paytm!
-                  </p>
+                  {onlinePayEnabled && paymentMethod === "UPI" && (
+                    <div className="space-y-3 pt-1">
+                      <PaymentQRCard
+                        amount={grandTotal}
+                        orderNumber="NEW-ORDER"
+                        upiId={storeSettings?.upiId || "paytm.s2fno8y@pty"}
+                        merchantName={storeSettings?.upiMerchantName || "Suravajjula Sai Sri Vamsi"}
+                        paymentQrUrl={storeSettings?.paymentQrUrl || "/images/payment-qr.jpg"}
+                        compact
+                      />
+                      <div className="p-3 rounded-2xl bg-brand-cream border border-brand-border space-y-1.5">
+                        <label className="block text-[11px] font-bold text-stone-700">
+                          Optional: Enter UPI Ref / UTR Number (or pay later on tracking screen)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. 431592817264"
+                          value={upiTransactionId}
+                          onChange={(e) => setUpiTransactionId(e.target.value)}
+                          className="w-full text-xs px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
-
-              {paymentMethod === "UPI" && (
-                <div className="space-y-3 pt-1">
-                  <PaymentQRCard
-                    amount={grandTotal}
-                    orderNumber="NEW-ORDER"
-                    upiId={storeSettings?.upiId || "paytm.s2fno8y@pty"}
-                    merchantName={storeSettings?.upiMerchantName || "Suravajjula Sai Sri Vamsi"}
-                    paymentQrUrl={storeSettings?.paymentQrUrl || "/images/payment-qr.jpg"}
-                    compact
-                  />
-                  <div className="p-3 rounded-2xl bg-brand-cream border border-brand-border space-y-1.5">
-                    <label className="block text-[11px] font-bold text-stone-700">
-                      Optional: Enter UPI Ref / UTR Number (or pay later on tracking screen)
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. 431592817264"
-                      value={upiTransactionId}
-                      onChange={(e) => setUpiTransactionId(e.target.value)}
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
+              );
+            })()}
 
             {/* Place Order CTA Button */}
             <button

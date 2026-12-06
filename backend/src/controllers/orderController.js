@@ -419,6 +419,22 @@ async function createOrder(req, res) {
         ? "ONLINE"
         : "COD";
 
+    if (
+      (normalizedPaymentMethod === "UPI" || normalizedPaymentMethod === "ONLINE") &&
+      settings?.isOnlinePaymentEnabled === false
+    ) {
+      return res.status(403).json({
+        error:
+          "Online / UPI QR payment is currently disabled by the restaurant. Please choose Cash on Delivery or another available option.",
+      });
+    }
+    if (normalizedPaymentMethod === "QR_ON_DELIVERY" && settings?.isQrPaymentEnabled === false) {
+      return res.status(403).json({
+        error:
+          "Pay QR on Delivery is currently disabled by the restaurant. Please choose Cash on Delivery or another available option.",
+      });
+    }
+
     const initialPaymentStatus = cleanUtr ? "VERIFICATION_PENDING" : "PENDING";
 
     const authenticatedCustomer = await getAuthenticatedCustomer(req);

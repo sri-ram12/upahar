@@ -490,6 +490,46 @@ export default function AdminSettingsPage() {
             </div>
 
             <div className="pt-2 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="flex items-center space-x-3 p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#EADBCE] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settings.isOnlinePaymentEnabled ?? true}
+                    onChange={(e) =>
+                      setSettings({ ...settings, isOnlinePaymentEnabled: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-[#580D1A] rounded"
+                  />
+                  <div>
+                    <span className="font-bold text-[#2B070E] text-xs block">
+                      Enable Online Payment (Pay UPI QR Now)
+                    </span>
+                    <span className="text-[11px] text-stone-500 block">
+                      Allow customers to pay upfront via UPI / Paytm QR at checkout
+                    </span>
+                  </div>
+                </label>
+
+                <label className="flex items-center space-x-3 p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#EADBCE] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settings.isQrPaymentEnabled ?? true}
+                    onChange={(e) =>
+                      setSettings({ ...settings, isQrPaymentEnabled: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-[#580D1A] rounded"
+                  />
+                  <div>
+                    <span className="font-bold text-[#2B070E] text-xs block">
+                      Enable QR Payment on Delivery
+                    </span>
+                    <span className="text-[11px] text-stone-500 block">
+                      Allow customers to scan the rider&apos;s Paytm QR at doorstep
+                    </span>
+                  </div>
+                </label>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="font-bold text-stone-700 block">

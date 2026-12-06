@@ -109,6 +109,8 @@ model RestaurantSetting {
   isEmergencyWebsiteStopped Boolean @default(false)
   emergencyStopMessage    String   @default("Upahar online ordering is temporarily paused by administration. We will be back shortly!")
   isOnlineOrderingEnabled Boolean  @default(true)
+  isOnlinePaymentEnabled  Boolean  @default(true)
+  isQrPaymentEnabled      Boolean  @default(true)
   enforceStoreHours       Boolean  @default(true)
   deliveryRadiusKm        Float    @default(7.0)
   deliveryBaseFee         Float    @default(25.0)
