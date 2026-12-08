@@ -1046,11 +1046,32 @@ export default function AdminOrdersPage() {
                           </button>
                         </>
                       )}
-                      {["CONFIRMED", "PREPARING", "FOOD_READY", "OUT_FOR_DELIVERY", "ARRIVED"].includes(
-                        order.status
-                      ) && (
+                      {["CONFIRMED", "PREPARING", "FOOD_READY"].includes(order.status) && (
+                        <>
+                          {order.orderType === "DELIVERY" && (
+                            <button
+                              type="button"
+                              disabled={isUpdating === order.id}
+                              onClick={() => handleUpdateStatus(order.id, "OUT_FOR_DELIVERY")}
+                              className="px-2.5 py-1 rounded-lg bg-[#580D1A] text-[#DFC17B] text-[10px] font-bold hover:bg-[#3e0812] cursor-pointer"
+                            >
+                              Out for Delivery
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={isUpdating === order.id}
+                            onClick={() => handleUpdateStatus(order.id, "DELIVERED", { adminOverride: true })}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold hover:bg-emerald-700 cursor-pointer"
+                          >
+                            {order.orderType === "DELIVERY" ? "Mark Delivered" : "Handed Over"}
+                          </button>
+                        </>
+                      )}
+                      {["OUT_FOR_DELIVERY", "ARRIVED"].includes(order.status) && (
                         <button
                           type="button"
+                          disabled={isUpdating === order.id}
                           onClick={() => handleUpdateStatus(order.id, "DELIVERED", { adminOverride: true })}
                           className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold hover:bg-emerald-700 cursor-pointer"
                         >
@@ -1372,41 +1393,45 @@ export default function AdminOrdersPage() {
                   )}
 
                   {isCooking && (
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-2">
                       {order.orderType === "DELIVERY" ? (
-                        <button
-                          disabled={isUpdating === order.id}
-                          onClick={() =>
-                            handleUpdateStatus(order.id, "OUT_FOR_DELIVERY")
-                          }
-                          className="btn-maroon-gold py-2 rounded-xl text-xs font-bold flex items-center justify-center space-x-1"
-                        >
-                          <Bike className="w-3.5 h-3.5 text-[#DFC17B]" />
-                          <span>Dispatch (Out)</span>
-                        </button>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            disabled={isUpdating === order.id}
+                            onClick={() =>
+                              handleUpdateStatus(order.id, "OUT_FOR_DELIVERY")
+                            }
+                            className="btn-maroon-gold py-2.5 rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer"
+                          >
+                            <Bike className="w-3.5 h-3.5 text-[#DFC17B]" />
+                            <span>Send Out for Delivery</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isUpdating === order.id}
+                            onClick={() =>
+                              handleUpdateStatus(order.id, "DELIVERED", { adminOverride: true })
+                            }
+                            className="py-2.5 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition flex items-center justify-center space-x-1 cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Mark Delivered</span>
+                          </button>
+                        </div>
                       ) : (
                         <button
+                          type="button"
                           disabled={isUpdating === order.id}
                           onClick={() =>
                             handleUpdateStatus(order.id, "DELIVERED", { adminOverride: true })
                           }
-                          className="btn-maroon-gold py-2 rounded-xl text-xs font-bold flex items-center justify-center space-x-1"
+                          className="w-full py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition flex items-center justify-center space-x-1.5 cursor-pointer"
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5 text-[#DFC17B]" />
-                          <span>Handed Over</span>
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>Handed Over & Completed</span>
                         </button>
                       )}
-
-                      <button
-                        disabled={isUpdating === order.id}
-                        onClick={() =>
-                          handleUpdateStatus(order.id, "DELIVERED", { adminOverride: true })
-                        }
-                        className="py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition flex items-center justify-center space-x-1"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Delivered</span>
-                      </button>
                     </div>
                   )}
 
