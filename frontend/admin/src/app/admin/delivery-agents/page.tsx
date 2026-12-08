@@ -482,10 +482,8 @@ export default function AdminDeliveryAgentsPage() {
                         </strong>
                       </span>
                       <span>
-                        Earnings:{" "}
-                        <strong className="text-[#580D1A]">
-                          ₹{agent.totalEarnings || 0}
-                        </strong>
+                        Pay Mode:{" "}
+                        <strong className="text-[#580D1A]">Salaried</strong>
                       </span>
                     </div>
                   </div>

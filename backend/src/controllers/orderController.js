@@ -1050,7 +1050,6 @@ async function updateOrder(req, res) {
         where: { id: effectiveAgentId },
         data: {
           totalDeliveries: { increment: 1 },
-          totalEarnings: { increment: Math.max(20, updated.deliveryFee || 25) },
           ...(finalPaymentMethod === "COD" && {
             cashInHand: { increment: updated.totalAmount },
           }),

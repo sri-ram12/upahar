@@ -925,10 +925,10 @@ export default function DeliveryPartnerPage() {
           </div>
           <div className="min-w-0">
             <div className="text-[9px] font-bold uppercase tracking-wider text-stone-500 truncate">
-              Earnings
+              Pay Type
             </div>
-            <div className="text-base sm:text-xl font-black text-[#2B070E]">
-              ₹{(rider?.totalEarnings || 0).toLocaleString()}
+            <div className="text-sm sm:text-base font-black text-[#2B070E]">
+              Salaried
             </div>
           </div>
         </div>
